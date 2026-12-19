@@ -42,5 +42,6 @@ Laravel's rustls feature leaks into reqwest and the load tool panics on start.
 See docs/STATUS.md (Vietnamese): where each part stands now and what the target is.
 
 ## Not done yet
-Deploy: the sync Worker on Cloudflare (Ops/CTO), the app and Postgres on Laravel Cloud (needs an
-account). Production row counts for the D1 read cost (ADR-004). See docs/p1-measurements.md.
+Nothing runs outside a dev machine. On Dec 19 Tony chose to keep P1 private, with no cloud account,
+so the sync Worker and the app are not deployed. Prod D1 row counts and the copier cost are in
+ADR-004 (+$0). Measurements: docs/p1-measurements.md.
