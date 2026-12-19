@@ -1,0 +1,119 @@
+//! An org and its active ancestors, nearest first: `[self, parent, ..., root]`.
+//! Ported from `modules/organization/src/domain/lineage.rs`. The fail-closed
+//! ORG-HR-04 rule is preserved: a missing, soft-deleted, inactive or SYSTEM org
+//! stops the chain; only OWNER/ADMIN on an active ancestor passes down.
+
+use crate::role::MemberRole;
+
+const ACTIVE: &str = "Active";
+const SYSTEM: &str = "SYSTEM";
+
+/// The columns of one `Organization` row that the walk reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrgNode {
+    pub id: i64,
+    pub parent_id: Option<i64>,
+    pub status: String,
+    /// D1 stores it as an integer, 0 = not deleted.
+    pub is_deleted: i64,
+    pub kind: String,
+}
+
+/// `LineageOptions` of the old code. P1 member reads use both false.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LineageOptions {
+    pub allow_inactive_target: bool,
+    pub allow_deleted_target: bool,
+}
+
+/// `pathIds`: the positive integer segments of a path such as "/1/58".
+/// The original parses each segment as f64 and keeps finite whole positives.
+pub fn path_ids(path: &str) -> Vec<i64> {
+    let mut ids = Vec::new();
+    for segment in path.split('/') {
+        if let Ok(n) = segment.trim().parse::<f64>() {
+            if n.is_finite() && n.fract() == 0.0 && n > 0.0 && n <= i64::MAX as f64 {
+                ids.push(n as i64);
+            }
+        }
+    }
+    ids
+}
+
+/// The ids to load for a walk from `target`: target first, then its path, no repeats.
+pub fn ids_to_load(target: i64, path: &str) -> Vec<i64> {
+    let mut ids = vec![target];
+    for id in path_ids(path) {
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+fn find_node<'a>(nodes: &'a [OrgNode], id: i64) -> Option<&'a OrgNode> {
+    // The Rust original collects into a HashMap, so the last duplicate wins.
+    let mut found: Option<&OrgNode> = None;
+    for node in nodes {
+        if node.id == id {
+            found = Some(node);
+        }
+    }
+    found
+}
+
+/// Follows `parentId` from `target` through the loaded nodes. The path only says
+/// which rows to load; a stale path never adds an org that is not really a parent.
+pub fn walk(target: i64, nodes: &[OrgNode], options: LineageOptions) -> Vec<i64> {
+    let mut lineage = Vec::new();
+    let mut current = find_node(nodes, target);
+    while let Some(node) = current {
+        if node.kind == SYSTEM || lineage.contains(&node.id) {
+            break;
+        }
+        let is_target = node.id == target;
+        let deleted_ok = node.is_deleted == 0 || (is_target && options.allow_deleted_target);
+        let status_ok = node.status == ACTIVE
+            || (is_target && (options.allow_inactive_target || options.allow_deleted_target));
+        if !deleted_ok || !status_ok {
+            break;
+        }
+        lineage.push(node.id);
+        current = match node.parent_id {
+            Some(parent) => find_node(nodes, parent),
+            None => None,
+        };
+    }
+    lineage
+}
+
+fn membership(memberships: &[(i64, MemberRole)], org_id: i64) -> Option<MemberRole> {
+    let mut found: Option<MemberRole> = None;
+    for (id, role) in memberships {
+        if *id == org_id {
+            found = Some(*role);
+        }
+    }
+    found
+}
+
+/// `resolveEffectiveOrgRole`: the direct role in `lineage[0]`, raised by any
+/// OWNER or ADMIN role in an ancestor. Ancestors' MEMBER/VIEWER roles count for nothing.
+pub fn effective_role(lineage: &[i64], memberships: &[(i64, MemberRole)]) -> Option<MemberRole> {
+    let first = match lineage.first() {
+        Some(id) => *id,
+        None => return None,
+    };
+    let mut effective = membership(memberships, first);
+    let mut index = 1;
+    while index < lineage.len() {
+        let ancestor = lineage[index];
+        if let Some(role) = membership(memberships, ancestor) {
+            if role.is_org_admin() {
+                effective = MemberRole::max(effective, Some(role));
+            }
+        }
+        index += 1;
+    }
+    effective
+}

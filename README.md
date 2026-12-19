@@ -1,5 +1,12 @@
 # aikit-studio-rust
 
+> **Public research snapshot, 2026-12-19.** The repo is public as requested. The production P1 service is
+> still the Rust-on-Laravel implementation described below; it has not been deployed. A small, separately
+> built Rattle experiment lives in [`rattle/organization-core`](rattle/organization-core/README.md).
+> Upstream Rattle is a research preview and is not a production replacement: read
+> [`docs/adr/ADR-005-rattle.md`](docs/adr/ADR-005-rattle.md) before using it. Code is `UNLICENSED`
+> (all rights reserved); being publicly readable is not an open-source licence.
+
 ## WHY
 AI Kit Studio is being rewritten on Laravel for Rust, one module at a time (strangler pattern):
 the old Hono Worker keeps serving everything until a module here proves, with black-box contract
@@ -11,6 +18,8 @@ tests, that it answers the same. Organization goes first because every other mod
   `.../members/{memberId}` on a Postgres read model.
 - `contract-tests`: the same cases for the old Worker (`BACKEND=old`) and this app (`BACKEND=new`),
   plus `load`, a fixed-rate load tool.
+- `rattle/organization-core`: research-only Rattle port of the pure role, lineage, error, page and
+  sync-helper rules. It does not replace the app and is not wired to HTTP, Postgres or D1.
 - `docs/`: ADR-001 (data in P1), ADR-003 (build choices), the vendored old spec, operations.json,
   measurements.
 
@@ -45,6 +54,7 @@ See docs/STATUS.md (Vietnamese) for where each part stands, and docs/roadmap/ fo
 timeline by level: L0 overview, L1 tracks, L2 modules, L3 operations.
 
 ## Not done yet
-Nothing runs outside a dev machine. On Dec 19 Tony chose to keep P1 private, with no cloud account,
-so the sync Worker and the app are not deployed. Prod D1 row counts and the copier cost are in
-ADR-004 (+$0). Measurements: docs/p1-measurements.md.
+Nothing runs outside a dev machine. On Dec 19 Tony asked to make the repo public and to try Rattle
+instead of Rust; ADR-005 records what was feasible on that date. The sync Worker and the app are not
+deployed. Prod D1 row counts and the copier cost are in ADR-004 (+$0). Measurements:
+docs/p1-measurements.md.

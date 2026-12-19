@@ -1,0 +1,56 @@
+//! Member roles and their order. Ported from
+//! `modules/organization/src/domain/role.rs` (P1 organization member reads).
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberRole {
+    Owner,
+    Admin,
+    Member,
+    Viewer,
+}
+
+impl MemberRole {
+    /// Only the four known roles parse. A stored legacy role grants nothing.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "OWNER" => Some(Self::Owner),
+            "ADMIN" => Some(Self::Admin),
+            "MEMBER" => Some(Self::Member),
+            "VIEWER" => Some(Self::Viewer),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "OWNER",
+            Self::Admin => "ADMIN",
+            Self::Member => "MEMBER",
+            Self::Viewer => "VIEWER",
+        }
+    }
+
+    /// ROLE_HIERARCHY: OWNER 4, ADMIN 3, MEMBER 2, VIEWER 1.
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Owner => 4,
+            Self::Admin => 3,
+            Self::Member => 2,
+            Self::Viewer => 1,
+        }
+    }
+
+    /// OWNER and ADMIN are the roles an ancestor org passes down.
+    pub fn is_org_admin(self) -> bool {
+        matches!(self, Self::Owner | Self::Admin)
+    }
+
+    /// `maxOrgRole`: the higher of two roles; ties keep the first.
+    pub fn max(a: Option<Self>, b: Option<Self>) -> Option<Self> {
+        match (a, b) {
+            (None, b) => b,
+            (a, None) => a,
+            (Some(a), Some(b)) => Some(if a.rank() >= b.rank() { a } else { b }),
+        }
+    }
+}

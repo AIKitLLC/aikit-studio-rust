@@ -81,3 +81,7 @@ Lời anh Tony: "Ko cần tài khoản cloud. ở private trước".
 - Kéo 15 giây một lần nghĩa là Postgres không bao giờ ngủ (mỗi truy vấn đặt lại thời gian chờ scale-to-zero), nên tính đủ 672 giờ mỗi tháng.
 - Serverless Postgres 0,25 CU: 672 × $0,106 × 0,25 ≈ $17,81. App Flex 512MB luôn chạy: 672 × $0,00893 ≈ $6,00. Lưu trữ 0,5 GB ≈ $0,25.
 - Gói Starter $5 kèm $5 tín dụng. Tổng khoảng $24 mỗi tháng.
+
+## Cập nhật 2026-12-19 (sau ADR-005)
+Tony sau đó yêu cầu đưa repo thành public và thử dùng Rattle thay Rust. Quyết định public thay thế
+ý "ở private trước" ở trên; phần triển khai/cloud vẫn chưa đổi. Xem `ADR-005-rattle.md`.

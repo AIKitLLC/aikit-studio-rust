@@ -1,0 +1,38 @@
+//! Pure wire-shape helpers. Ported from `modules/organization/src/domain/views.rs`
+//! and the page-shape logic in `app/list_members.rs`.
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserView {
+    pub id: i64,
+    pub email: String,
+    pub user_name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberView {
+    pub id: i64,
+    pub organization_id: i64,
+    pub user_id: i64,
+    /// Kept as stored: the old HTTP list does not filter unknown roles out.
+    pub role: String,
+    pub is_root_owner: bool,
+    pub joined_at: String,
+    pub deleted_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub user: UserView,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberPage {
+    pub data: Vec<MemberView>,
+    pub total: u64,
+    pub page: u64,
+    pub limit: u64,
+    pub total_pages: u64,
+}
+
+/// Matches `total.div_ceil(limit)` from the use case for a validated limit >= 1.
+pub fn total_pages(total: u64, limit: u64) -> u64 {
+    if total == 0 { 0 } else { (total - 1) / limit + 1 }
+}

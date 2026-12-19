@@ -3,3 +3,6 @@
 .env
 .env.testing
 apps/studio-api/storage/
+**/.wrangler/
+**/__pycache__/
+*.pyc

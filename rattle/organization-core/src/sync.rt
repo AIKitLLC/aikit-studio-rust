@@ -1,0 +1,98 @@
+//! Pure sync helpers. Ported from
+//! `modules/organization/src/sync/{watermark,lag,rows}.rs`.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub struct Watermark {
+    pub updated_ms: i64,
+    pub id: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChangeTable {
+    Organization,
+    Member,
+}
+
+impl ChangeTable {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Organization => "organization",
+            Self::Member => "member",
+        }
+    }
+}
+
+pub const MIN_LOOKBACK_MS: i64 = 5 * 60 * 1000;
+
+/// The cursor to read from: the stored watermark moved back by the lookback, id reset to 0.
+pub fn start_from(stored: Option<Watermark>, prev_batch_ms: i64) -> Watermark {
+    match stored {
+        None => Watermark::default(),
+        Some(wm) => {
+            let doubled = prev_batch_ms.saturating_mul(2);
+            let lookback = if doubled > MIN_LOOKBACK_MS { doubled } else { MIN_LOOKBACK_MS };
+            let moved = wm.updated_ms.saturating_sub(lookback);
+            let updated_ms = if moved < 0 { 0 } else { moved };
+            Watermark { updated_ms: updated_ms, id: 0 }
+        }
+    }
+}
+
+pub const MAX_COPY_LAG_MS: i64 = 60_000;
+
+/// Whether reads may be served. No finished pull yet means stale.
+pub fn is_fresh(last_pull_done_ms: Option<i64>, now_ms: i64, max_lag_ms: i64) -> bool {
+    match last_pull_done_ms {
+        Some(done) => now_ms - done <= max_lag_ms,
+        None => false,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrgRow {
+    pub id: i64,
+    pub parent_id: Option<i64>,
+    pub path: String,
+    pub status: String,
+    pub is_deleted: i64,
+    pub kind: String,
+    pub updated_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberRow {
+    pub id: i64,
+    pub organization_id: i64,
+    pub user_id: i64,
+    pub role: String,
+    pub is_root_owner: bool,
+    pub joined_at: String,
+    pub deleted_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub updated_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserRow {
+    pub id: i64,
+    pub email: String,
+    pub user_name: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdTable {
+    Organization,
+    Member,
+    User,
+}
+
+impl IdTable {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Organization => "organization",
+            Self::Member => "member",
+            Self::User => "user",
+        }
+    }
+}

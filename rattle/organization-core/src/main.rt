@@ -1,0 +1,137 @@
+//! Executable test harness for the Rattle organization-core experiment.
+//! Build/run with upstream `rattle-run` (X86-64 Linux with AVX2 only).
+
+#![dialect(Rust)]
+
+mod errors;
+mod lineage;
+mod role;
+mod sync;
+mod views;
+
+use crate::errors::{ReadError, WireError};
+use crate::lineage::{OrgNode, effective_role, ids_to_load, path_ids, walk, LineageOptions};
+use crate::role::MemberRole::{self, Admin, Member, Owner, Viewer};
+use crate::sync::{ChangeTable, MAX_COPY_LAG_MS, MIN_LOOKBACK_MS, Watermark, is_fresh, start_from};
+use crate::views::total_pages;
+
+fn node(id: i64, parent: Option<i64>) -> OrgNode {
+    OrgNode {
+        id: id,
+        parent_id: parent,
+        status: "Active".to_string(),
+        is_deleted: 0,
+        kind: "TEAM".to_string(),
+    }
+}
+
+fn assert_int(actual: i64, expected: i64, label: &str) {
+    if actual != expected {
+        panic!("{}: expected {}, got {}", label, expected, actual);
+    }
+}
+
+fn role_tests() {
+    assert!(MemberRole::parse("OWNER") == Some(Owner));
+    assert!(MemberRole::parse("VIEWER") == Some(Viewer));
+    assert!(MemberRole::parse("LEGACY") == None);
+    assert!(MemberRole::parse("owner") == None);
+    assert!(MemberRole::max(Some(Member), Some(Admin)) == Some(Admin));
+    assert!(MemberRole::max(Some(Owner), Some(Admin)) == Some(Owner));
+    assert!(MemberRole::max(None, Some(Viewer)) == Some(Viewer));
+    assert!(MemberRole::max(None, None) == None);
+    assert!(Owner.rank() == 4 && Admin.rank() == 3 && Member.rank() == 2 && Viewer.rank() == 1);
+    assert!(Owner.is_org_admin() && Admin.is_org_admin());
+    assert!(!Member.is_org_admin() && !Viewer.is_org_admin());
+    assert!(Owner.as_str() == "OWNER" && Admin.as_str() == "ADMIN");
+    assert!(Member.as_str() == "MEMBER" && Viewer.as_str() == "VIEWER");
+}
+
+fn path_tests() {
+    assert!(path_ids("/1/58") == vec![1, 58]);
+    assert!(path_ids("/1//x/0/-3/7/") == vec![1, 7]);
+    assert!(path_ids("") == Vec::<i64>::new());
+    assert!(ids_to_load(58, "/1/58") == vec![58, 1]);
+    assert!(path_ids("/1.0/1e2/9223372036854775808") == vec![1, 100, i64::MAX]);
+}
+
+fn walk_tests() {
+    let nodes = vec![node(1, None), node(2, Some(1)), node(3, Some(2))];
+    assert!(walk(3, &nodes, LineageOptions::default()) == vec![3, 2, 1]);
+    let only_one = vec![node(1, None)];
+    assert!(walk(9, &only_one, LineageOptions::default()).is_empty());
+
+    let mut inactive = node(5, None);
+    inactive.status = "Inactive".to_string();
+    let inactive_nodes = vec![inactive.clone()];
+    assert!(walk(5, &inactive_nodes, LineageOptions::default()).is_empty());
+    let allow_inactive = LineageOptions { allow_inactive_target: true, ..Default::default() };
+    assert!(walk(5, &inactive_nodes, allow_inactive) == vec![5]);
+
+    let mut deleted = node(6, None);
+    deleted.is_deleted = 1;
+    let deleted_nodes = vec![deleted.clone()];
+    assert!(walk(6, &deleted_nodes, LineageOptions::default()).is_empty());
+    let allow_deleted = LineageOptions { allow_deleted_target: true, ..Default::default() };
+    assert!(walk(6, &deleted_nodes, allow_deleted) == vec![6]);
+
+    let mut parent = node(2, Some(1));
+    parent.status = "Suspended".to_string();
+    let cut = vec![node(1, None), parent, node(3, Some(2))];
+    assert!(walk(3, &cut, LineageOptions::default()) == vec![3]);
+
+    let mut system = node(1, None);
+    system.kind = "SYSTEM".to_string();
+    let sys = vec![system, node(2, Some(1))];
+    assert!(walk(2, &sys, LineageOptions::default()) == vec![2]);
+    let cycle = vec![node(1, Some(2)), node(2, Some(1))];
+    assert!(walk(1, &cycle, LineageOptions::default()) == vec![1, 2]);
+
+    let lineage = vec![3, 2, 1];
+    let roles = vec![(3, Viewer), (2, Member), (1, Admin)];
+    assert!(effective_role(&lineage, &roles) == Some(Admin));
+    let roles2 = vec![(2, Member)];
+    assert!(effective_role(&lineage, &roles2) == None);
+    let roles3 = vec![(3, Owner), (1, Admin)];
+    assert!(effective_role(&lineage, &roles3) == Some(Owner));
+    assert!(effective_role(&[], &roles3) == None);
+    let tied = vec![(1, Admin), (2, Owner)];
+    assert!(effective_role(&[1, 2], &tied) == Some(Owner));
+}
+
+fn sync_tests() {
+    assert!(start_from(None, 0) == Watermark { updated_ms: 0, id: 0 });
+    let wm = Some(Watermark { updated_ms: 1_000_000_000, id: 42 });
+    assert_int(start_from(wm, 1_000).updated_ms, 1_000_000_000 - MIN_LOOKBACK_MS, "short batch lookback");
+    assert_int(start_from(wm, 400_000).updated_ms, 1_000_000_000 - 800_000, "long batch lookback");
+    assert_int(start_from(wm, 1_000).id, 0, "reset id");
+    let near_zero = Some(Watermark { updated_ms: 10, id: 1 });
+    assert_int(start_from(near_zero, 0).updated_ms, 0, "clamp at zero");
+    assert!(is_fresh(Some(1_000), 61_000, MAX_COPY_LAG_MS));
+    assert!(!is_fresh(Some(1_000), 61_001, MAX_COPY_LAG_MS));
+    assert!(!is_fresh(None, 0, MAX_COPY_LAG_MS));
+    assert!(ChangeTable::Organization.as_str() == "organization");
+    assert!(ChangeTable::Member.as_str() == "member");
+}
+
+fn error_and_view_tests() {
+    let nf: WireError = ReadError::OrganizationNotFound(58).wire();
+    assert!(nf == WireError { status: 404, code: Some("ORG_NOT_FOUND"), message: "Organization not found" });
+    let missing = ReadError::MemberNotFound.wire();
+    assert!(missing.status == 404 && missing.code == Some("MEMBER_NOT_FOUND"));
+    let store = ReadError::Store("database unavailable".to_string()).wire();
+    assert!(store == WireError { status: 500, code: None, message: "Internal server error" });
+    assert!(total_pages(0, 20) == 0);
+    assert!(total_pages(1, 20) == 1);
+    assert!(total_pages(20, 20) == 1);
+    assert!(total_pages(21, 20) == 2);
+}
+
+fn main() {
+    role_tests();
+    path_tests();
+    walk_tests();
+    sync_tests();
+    error_and_view_tests();
+    println!("organization-core: all Rattle assertions passed");
+}

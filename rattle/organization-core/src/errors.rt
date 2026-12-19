@@ -1,0 +1,39 @@
+//! Wire mapping for member-read errors. Ported from
+//! `modules/organization/src/domain/errors.rs`.
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadError {
+    /// Unknown/inactive org or no caller role: all map here (ORG-HR-04 fail closed).
+    OrganizationNotFound(i64),
+    MemberNotFound,
+    Store(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WireError {
+    pub status: u16,
+    pub code: Option<&'static str>,
+    pub message: &'static str,
+}
+
+impl ReadError {
+    pub fn wire(&self) -> WireError {
+        match self {
+            Self::OrganizationNotFound(_) => WireError {
+                status: 404,
+                code: Some("ORG_NOT_FOUND"),
+                message: "Organization not found",
+            },
+            Self::MemberNotFound => WireError {
+                status: 404,
+                code: Some("MEMBER_NOT_FOUND"),
+                message: "Member not found in this organization",
+            },
+            Self::Store(_) => WireError {
+                status: 500,
+                code: None,
+                message: "Internal server error",
+            },
+        }
+    }
+}
