@@ -3,8 +3,10 @@
 //! prisma/schema.prisma at lumilink-be 7732475; publicId and updatedAt are set by the Prisma
 //! client there, so raw SQL must write them.
 //!
-//! NOT RUN YET: the old Worker needs `pnpm install` in lumilink-be first (waits on a yes).
-//! How Prisma stores DateTime on D1 (text vs integer) is unverified; this writes ISO text.
+//! Run against lumilink-be 7732475 on 2026-12-19: 14/14 cases pass. ISO text timestamps are
+//! read back fine by Prisma (how Prisma itself writes them on prod D1 is still unverified).
+//! Boot the old Worker as its contract globalSetup does: `pnpm install`, `pnpm exec prisma
+//! generate`, then createLocalD1 + startLocalWorker (secrets are its fixed test values).
 
 use serde_json::{Value, json};
 

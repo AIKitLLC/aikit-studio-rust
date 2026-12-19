@@ -2,7 +2,12 @@
   "contract": "organization/v1.0-p1",
   "why": "The gateway reads served_by to send each operation to the old Worker or the new module. One file, so the strangler cut is visible and reviewable.",
   "upstream": "upstream/SOURCE",
-  "auth": { "scheme": "bearer-jwt then cookie", "alg": "HS256 (any HS* accepted, as jose)", "claim": "userId", "aud": "forbidden" },
+  "auth": {
+    "scheme": "bearer-jwt then cookie",
+    "alg": "HS256 (any HS* accepted, as jose)",
+    "claim": "userId",
+    "aud": "forbidden"
+  },
   "operations": [
     {
       "id": "listMembers",
@@ -11,7 +16,21 @@
       "served_by": "new",
       "wire": "parity",
       "ok": "200 {data:{data:Member[],total,page,limit,totalPages}}",
-      "ct": ["ct_m01", "ct_m02", "ct_m03", "ct_m04", "ct_m05", "ct_m06", "ct_m07", "ct_m09", "ct_m10", "ct_m11", "ct_m12", "ct_m13"]
+      "ct": [
+        "ct_m01",
+        "ct_m02",
+        "ct_m03",
+        "ct_m04",
+        "ct_m05",
+        "ct_m06",
+        "ct_m07",
+        "ct_m09",
+        "ct_m10",
+        "ct_m11",
+        "ct_m12",
+        "ct_m13",
+        "ct_m14"
+      ]
     },
     {
       "id": "getMember",
@@ -20,7 +39,10 @@
       "served_by": "new",
       "wire": "parity",
       "ok": "200 Member",
-      "ct": ["ct_m06", "ct_m08"]
+      "ct": [
+        "ct_m06",
+        "ct_m08"
+      ]
     },
     {
       "id": "getOrganization",
@@ -29,7 +51,19 @@
       "served_by": "old",
       "why_old": "The old handler also writes the caller's recent organizations (trackRecentOrganization, waitUntil). ADR-001 keeps D1 the only writer in P1, so this read stays on the old Worker until that write has a home (ADR-003 #3)."
     },
-    { "id": "updateMemberRole", "method": "PUT", "path": "/api/v1/organizations/{orgId}/members/{memberId}/role", "served_by": "old", "note": "dark in v1.1; not started. Now also ORG-HR-06 (agent-held session gets 403 HUMAN_SESSION_REQUIRED for OWNER/ADMIN)." },
-    { "id": "removeMember", "method": "DELETE", "path": "/api/v1/organizations/{orgId}/members/{memberId}", "served_by": "old", "note": "dark in v1.1; not started." }
+    {
+      "id": "updateMemberRole",
+      "method": "PUT",
+      "path": "/api/v1/organizations/{orgId}/members/{memberId}/role",
+      "served_by": "old",
+      "note": "dark in v1.1; not started. Now also ORG-HR-06 (agent-held session gets 403 HUMAN_SESSION_REQUIRED for OWNER/ADMIN)."
+    },
+    {
+      "id": "removeMember",
+      "method": "DELETE",
+      "path": "/api/v1/organizations/{orgId}/members/{memberId}",
+      "served_by": "old",
+      "note": "dark in v1.1; not started."
+    }
   ]
 }

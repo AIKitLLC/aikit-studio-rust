@@ -15,3 +15,8 @@ Each line: what changed, then why.
 - 2026-12-19: getOrganization stays `old`. WHY: its handler writes recent-org preferences (ADR-003 #3).
 - 2026-12-19: Read model copies User(id, email, userName). WHY: the member list returns them
   (ADR-003 #4). Adds user email (PII) to the Postgres copy: security review before prod.
+- 2026-12-19: `search` keeps `%` and `_` as wildcards. WHY: found by running ct_m14 on the old
+  Worker: Prisma `contains` on D1 does not escape them. Matching is case-insensitive for ASCII on
+  both (ct_m13). Not a leak: the caller may list every member anyway.
+- 2026-12-19: Parity run: 14/14 cases green on the old Worker (lumilink-be 7732475, local D1) and
+  on the new module, three runs each.

@@ -13,8 +13,13 @@ NOT Laravel Cloud: network to Postgres is local, so latency here is a floor, not
 | RSS <= 64 MB at 50 RPS | 24.7 MB (VmHWM) | same, after the 50 RPS run |
 | p95 <= 80 ms (reads) | 1.73 ms at 50 RPS, 1.10 ms at 200 RPS, 0 errors | `contract-tests/src/bin/load.rs`, list of 20 members, 30 s / 15 s |
 | <= 5 compile-fix loops | 4 (2 in the app, 2 in test tools) | counted by hand |
-| Contract tests 100% parity on both backends | new: 13/13, three runs; old: not run yet | `cargo test -p contract-tests --test ct_members` |
+| Contract tests 100% parity on both backends | 14/14 on both, three runs each (2026-12-19 ~13:10 UTC) | `cargo test -p contract-tests --test ct_members`, old = lumilink-be 7732475 on `wrangler dev --local` |
 | App cache hit >= 70% | not built (ADR-003 #5) | - |
 | Copy lag p99 < 60 s, reconcile diff = 0 | copier not built yet | - |
 
 Binary: 39 MB release, not stripped.
+
+Old Worker under the load tool (50 RPS, `wrangler dev --local`): 1,457 of 1,500 requests failed,
+workerd RSS 384 MB. Not comparable: wrangler's local dev server is not a performance runtime
+(lumilink-be tests/contract/README.md says one local worker degrades under a long run). Do not
+quote it as old-vs-new; compare on real Cloudflare vs real Laravel Cloud instead.

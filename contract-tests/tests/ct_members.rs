@@ -350,3 +350,26 @@ async fn ct_m13_search_matches_like_the_old_backend() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(ids(&body), vec![m_anna]);
 }
+
+// parity, found by running on the old backend 2026-12-19: Prisma `contains` on D1 does not
+// escape `%` and `_`, so they act as wildcards. Not a leak (the caller may list every member
+// anyway), but the new module must match it, so it leaves them unescaped too.
+#[tokio::test]
+async fn ct_m14_search_wildcards_like_the_old_backend() {
+    let x = ctx().await;
+    let (owner, _) = x.f.user("Owner").await;
+    let org = x.f.org(None, owner).await;
+    let m_owner = x.f.member(org, owner, "OWNER").await;
+    let (_, pct) = x.get_as(owner, &list(org, "?search=%25")).await;
+    let (_, under) = x.get_as(owner, &list(org, "?search=_")).await;
+    assert_eq!(
+        ids(&pct),
+        vec![m_owner],
+        "% acts as a wildcard on the old backend"
+    );
+    assert_eq!(
+        ids(&under),
+        vec![m_owner],
+        "_ acts as a wildcard on the old backend"
+    );
+}

@@ -123,8 +123,8 @@ impl OrgReadStore for PgReadStore {
     ) -> Result<(Vec<MemberView>, u64), StoreError> {
         let org = q.organization_id;
         let role = q.role.map(|r| r.as_str().to_owned());
-        // Prisma `contains` on D1. Case and wildcard handling are not verified against D1 yet;
-        // the contract test `search_matches_like_the_old_backend` settles it.
+        // Prisma `contains` on D1, checked by ct_m13/ct_m14 on both backends (2026-12-19): ASCII
+        // case-insensitive, and `%`/`_` act as wildcards (not escaped). ILIKE unescaped matches.
         let search = q.search.clone();
         let limit = q.limit as i64;
         let offset = ((q.page - 1) * q.limit) as i64;
