@@ -1,0 +1,87 @@
+//! HTTP input coercion shared with the old zod/Number rules. Ported from
+//! `apps/studio-api/src/http/{js_number,params}.rs` (the `form_urlencoded`-based
+//! `list_query` stays in the Rust HTTP adapter and is not ported here).
+
+/// `Number(s)`; `None` stands for NaN. JavaScript accepts whitespace, radix prefixes and
+/// `Infinity`; Rust's parser also accepts `inf` and `nan`, which we reject first.
+pub fn js_number(raw: &str) -> Option<f64> {
+    let s = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    if s.is_empty() {
+        return Some(0.0);
+    }
+    let mut radix = 0u32;
+    let mut digits = "";
+    if let Some(d) = s.strip_prefix("0x") {
+        radix = 16;
+        digits = d;
+    } else if let Some(d) = s.strip_prefix("0X") {
+        radix = 16;
+        digits = d;
+    } else if let Some(d) = s.strip_prefix("0o") {
+        radix = 8;
+        digits = d;
+    } else if let Some(d) = s.strip_prefix("0O") {
+        radix = 8;
+        digits = d;
+    } else if let Some(d) = s.strip_prefix("0b") {
+        radix = 2;
+        digits = d;
+    } else if let Some(d) = s.strip_prefix("0B") {
+        radix = 2;
+        digits = d;
+    }
+    if radix != 0 {
+        return match u64::from_str_radix(digits, radix) {
+            Ok(n) => Some(n as f64),
+            Err(_) => None,
+        };
+    }
+    if s == "Infinity" || s == "+Infinity" {
+        return Some(f64::INFINITY);
+    }
+    if s == "-Infinity" {
+        return Some(f64::NEG_INFINITY);
+    }
+    let unsigned = s.trim_start_matches(|c: char| c == '+' || c == '-');
+    let bytes = unsigned.as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    let first = bytes[0];
+    if !(first.is_ascii_digit() || first == b'.') {
+        return None;
+    }
+    s.parse::<f64>().ok()
+}
+
+/// `z.coerce.number().int().positive()`, plus an optional `.max()`.
+pub fn positive_int(raw: &str, max: Option<f64>) -> Option<i64> {
+    let n = js_number(raw)?;
+    let max_ok = match max {
+        Some(m) => n <= m,
+        None => true,
+    };
+    let ok = n.is_finite()
+        && n.fract() == 0.0
+        && n > 0.0
+        && max_ok
+        && n <= 9_007_199_254_740_991.0;
+    if ok { Some(n as i64) } else { None }
+}
+
+/// One zod-style validation issue; parity checks status and `success:false`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Issue {
+    pub path: &'static str,
+    pub message: &'static str,
+}
+
+const BAD_INT: &str = "Expected a positive integer";
+
+/// `z.coerce.number().int().positive()` on a path parameter.
+pub fn path_id(raw: &str, name: &'static str) -> Result<i64, Issue> {
+    match positive_int(raw, None) {
+        Some(id) => Ok(id),
+        None => Err(Issue { path: name, message: BAD_INT }),
+    }
+}

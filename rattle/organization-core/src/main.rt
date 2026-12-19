@@ -5,6 +5,7 @@
 
 mod app;
 mod errors;
+mod http_input;
 mod lineage;
 mod memory_store;
 mod port;
@@ -16,6 +17,7 @@ mod views;
 
 use crate::app::{effective_role_in, get_member, list_members};
 use crate::errors::{ReadError, WireError};
+use crate::http_input::{js_number, path_id, positive_int};
 use crate::lineage::{OrgNode, effective_role, ids_to_load, path_ids, walk, LineageOptions};
 use crate::memory_store::MemoryStore;
 use crate::port::ListMembersQuery;
@@ -408,6 +410,28 @@ fn sync_flow_tests() {
     assert!(!any_deleted);
 }
 
+fn http_input_tests() {
+    assert!(js_number(" 7 ") == Some(7.0));
+    assert!(js_number("7.0") == Some(7.0));
+    assert!(js_number("0x10") == Some(16.0));
+    assert!(js_number("1e2") == Some(100.0));
+    assert!(js_number("") == Some(0.0));
+    assert!(js_number("abc") == None);
+    assert!(js_number("inf") == None);
+    assert!(js_number("NaN") == None);
+    assert!(js_number("12px") == None);
+    assert!(positive_int("3", None) == Some(3));
+    assert!(positive_int("0", None) == None);
+    assert!(positive_int("", None) == None);
+    assert!(positive_int("1.5", None) == None);
+    assert!(positive_int("-2", None) == None);
+    assert!(positive_int("101", Some(100.0)) == None);
+    assert!(positive_int("100", Some(100.0)) == Some(100));
+    assert!(path_id("12", "orgId").unwrap() == 12);
+    assert!(path_id("abc", "orgId").is_err());
+    assert!(path_id("0", "orgId").is_err());
+}
+
 fn main() {
     role_tests();
     path_tests();
@@ -416,5 +440,6 @@ fn main() {
     error_and_view_tests();
     use_case_tests();
     sync_flow_tests();
+    http_input_tests();
     println!("organization-core: all Rattle assertions passed");
 }
