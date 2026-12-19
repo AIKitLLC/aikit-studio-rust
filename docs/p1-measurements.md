@@ -15,7 +15,10 @@ NOT Laravel Cloud: network to Postgres is local, so latency here is a floor, not
 | <= 5 compile-fix loops | 4 (2 in the app, 2 in test tools) | counted by hand |
 | Contract tests 100% parity on both backends | 14/14 on both, three runs each (2026-12-19 ~13:10 UTC) | `cargo test -p contract-tests --test ct_members`, old = lumilink-be 7732475 on `wrangler dev --local` |
 | App cache hit >= 70% | not built (ADR-003 #5) | - |
-| Copy lag p99 < 60 s, reconcile diff = 0 | copier not built yet | - |
+| Copy lag p99 < 60 s | one removal seen by the new module 4.1 s after the old API deleted it (pull every 5 s in this run; 15 s planned) | contract-tests/tools/st_copy.py |
+| Reconcile diff = 0 | after a hard delete and a rename, old and new answered the same (ADR-004) | same |
+| Old vs new on real D1 rows | 372/372 identical bodies (62 orgs; list, get, role filter, outsider) | contract-tests/tools/diff_old_new.py |
+| First pull | 62 orgs, 113 members, 113 users in 113 ms | `studio-api org-sync:pull` |
 
 Binary: 39 MB release, not stripped.
 

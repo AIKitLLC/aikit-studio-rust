@@ -3,6 +3,7 @@
 
 pub mod auth;
 pub mod error;
+pub mod freshness;
 pub mod handlers;
 pub mod js_number;
 pub mod params;

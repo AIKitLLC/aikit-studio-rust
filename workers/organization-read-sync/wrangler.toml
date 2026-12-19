@@ -1,0 +1,14 @@
+# WHY a separate Worker: the Postgres copy (ADR-001) must read D1 without changing the old
+# app, and D1 is reachable from a Worker binding only. This Worker answers fixed read queries
+# for the copier; it never writes. Same D1 as the old Worker ("local" for wrangler dev; the
+# production database id goes in [env.aikit] when Ops deploys it).
+name = "organization-read-sync"
+main = "src/index.ts"
+compatibility_date = "2026-05-23"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "aikit_studio_local"
+database_id = "local"
+
+# SYNC_HMAC_KEY is a secret (wrangler secret put SYNC_HMAC_KEY), never a var.

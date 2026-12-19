@@ -3391,11 +3391,13 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "form_urlencoded",
+ "hmac",
  "jsonwebtoken",
  "laravel-rust",
  "organization",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
 ]
 

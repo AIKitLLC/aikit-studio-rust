@@ -8,10 +8,11 @@ use laravel::prelude::*;
 use organization::app;
 use organization::domain::errors::ReadError;
 
+use crate::config::org_sync::OrgSync;
 use crate::config::session_auth::SessionAuth;
 use crate::http::auth::authenticate;
 use crate::http::wire::{Envelope, MemberWire, PageWire};
-use crate::http::{error, params};
+use crate::http::{error, freshness, params};
 use crate::platform::PgReadStore;
 
 pub async fn index(
@@ -19,6 +20,7 @@ pub async fn index(
     RawQuery(raw_query): RawQuery,
     headers: HeaderMap,
     auth: Section<SessionAuth>,
+    sync: Section<OrgSync>,
 ) -> Response {
     let user = match authenticate(&headers, auth.jwt_secret.as_bytes()) {
         Ok(user) => user,
@@ -32,6 +34,9 @@ pub async fn index(
         Ok(q) => q,
         Err(issues) => return error::validation(&issues),
     };
+    if let Some(stale) = freshness::stale_response(&sync).await {
+        return stale;
+    }
     let Some(user_id) = user.user_id else {
         return error::read_error(&ReadError::OrganizationNotFound(org_id));
     };
@@ -48,6 +53,7 @@ pub async fn show(
     Params((org_id, member_id)): Params<(String, String)>,
     headers: HeaderMap,
     auth: Section<SessionAuth>,
+    sync: Section<OrgSync>,
 ) -> Response {
     let user = match authenticate(&headers, auth.jwt_secret.as_bytes()) {
         Ok(user) => user,
@@ -64,6 +70,9 @@ pub async fn show(
             return error::validation(&issues);
         }
     };
+    if let Some(stale) = freshness::stale_response(&sync).await {
+        return stale;
+    }
     let Some(user_id) = user.user_id else {
         return error::read_error(&ReadError::OrganizationNotFound(org_id));
     };

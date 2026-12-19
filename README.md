@@ -32,5 +32,12 @@ WORKER_SERVICE_TOKEN=contract-test-worker-service-token`.
 Build `contract-tests` in its own target dir (`CARGO_TARGET_DIR=...`): built together with the app,
 Laravel's rustls feature leaks into reqwest and the load tool panics on start.
 
+## Copier (ADR-001, ADR-004)
+`workers/organization-read-sync` is a read-only Worker on the old D1 (signed requests).
+`studio-api org-sync:watch` pulls every 15 s, `org-sync:reconcile` runs nightly, both from
+`apps/studio-api` (they read its `.env`: ORG_SYNC_URL, ORG_SYNC_HMAC_KEY).
+`contract-tests/tools/diff_old_new.py` compares old and new answers on the same rows.
+
 ## Not done yet
-Copier D1 -> Postgres (watermark pull via a Worker, nightly reconcile), deploy to Laravel Cloud. See docs/p1-measurements.md.
+Deploy: the sync Worker on Cloudflare (Ops/CTO), the app and Postgres on Laravel Cloud (needs an
+account). Production row counts for the D1 read cost (ADR-004). See docs/p1-measurements.md.

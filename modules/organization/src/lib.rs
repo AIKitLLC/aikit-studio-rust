@@ -10,3 +10,4 @@
 pub mod app;
 pub mod domain;
 pub mod port;
+pub mod sync;

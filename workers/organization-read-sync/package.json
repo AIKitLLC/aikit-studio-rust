@@ -1,0 +1,11 @@
+{
+  "name": "organization-read-sync",
+  "private": true,
+  "description": "Read-only D1 endpoint for the organization read model copier (ADR-001, ADR-004).",
+  "scripts": {
+    "dev": "wrangler dev --local"
+  },
+  "devDependencies": {
+    "wrangler": "4.170.0"
+  }
+}

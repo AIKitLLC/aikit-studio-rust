@@ -29,6 +29,14 @@ impl PgFixture {
             .await
             .expect("connect DATABASE_URL");
         tokio::spawn(conn);
+        // The new module answers 503 when the copy is older than 60 s (ADR-001). These cases
+        // write rows directly, as the copier would, so they also stamp a fresh pull.
+        db.batch_execute(
+            "INSERT INTO org_sync_state (name, done_ms) VALUES ('pull', (extract(epoch from now()) * 1000)::bigint)
+             ON CONFLICT (name) DO UPDATE SET done_ms = EXCLUDED.done_ms",
+        )
+        .await
+        .expect("stamp a fresh pull");
         Self { db }
     }
 

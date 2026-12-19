@@ -18,6 +18,9 @@ laravel-rust = { workspace = true, features = ["database-postgres"] }
 # backend's parsing exactly (zod coercion, Bearer then cookie). Unifies with Laravel's axum 0.8.
 axum = "0.8"
 form_urlencoded = "1"
+# HMAC signing of copier requests; same versions jsonwebtoken already pulls in.
+hmac = "=0.13.0"
+sha2 = "=0.11.3"
 jsonwebtoken = { workspace = true, features = ["rust_crypto"] }
 serde = { workspace = true }
 serde_json = { workspace = true }

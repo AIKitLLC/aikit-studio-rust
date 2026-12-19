@@ -20,3 +20,6 @@ Each line: what changed, then why.
   both (ct_m13). Not a leak: the caller may list every member anyway.
 - 2026-12-19: Parity run: 14/14 cases green on the old Worker (lumilink-be 7732475, local D1) and
   on the new module, three runs each.
+- 2026-12-19: Reads answer 503 `{success:false, message, code:"READ_MODEL_STALE"}` with Retry-After 15
+  when the last pull is older than ORG_READ_MAX_LAG_SECONDS (60). WHY: ADR-001 lag rule; new
+  behavior, the old backend reads D1 directly.
