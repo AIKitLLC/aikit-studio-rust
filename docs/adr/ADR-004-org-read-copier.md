@@ -47,8 +47,21 @@ Bản chép chỉ mới bằng lúc nó bắt đầu đọc, nên ghi thời đi
 ## 5. Reconcile có chốt an toàn
 Đọc id của Postgres trước, rồi id của D1 (hàng chép sau ảnh chụp không thể bị đánh dấu nhầm; id không tái dùng). Dừng, không đánh dấu gì, nếu D1 trả 0 id trong khi Postgres có, hoặc quá 20% bảng sẽ bị đánh dấu mất (D1 đang restore trông như trống).
 
-## Chi phí cần đo trước prod
-Câu truy vấn watermark quét cả bảng (OrganizationMember không có index updatedAt, và julianday() không dùng index). Mỗi lần pull đọc khoảng tổng số org + member. Kéo 15 giây một lần là 5.760 lần mỗi ngày. Cần số dòng thật trên prod (anh đã có lệnh đếm chỉ đọc) và giá rows read hiện tại của D1 (chưa xác minh) trước khi bật.
+## Chi phí trên prod (đo 2026-12-19, khoảng 9:10 sáng CST)
+WHY: mỗi lần kéo quét cả bảng (OrganizationMember không có index updatedAt, và julianday() không dùng index), nên chi phí rows read tỉ lệ với số dòng thật × số lần kéo.
+
+Số đo, chỉ đọc qua connector Cloudflare, `changes: 0`, D1 aikit_studio_prod:
+- 111 org, 115 member, 11 user (tất cả org và member đều chưa xoá mềm).
+- Thay đổi: 2 org và 2 member trong 24 giờ, 10 và 10 trong 7 ngày. Lần sửa mới nhất 2026-12-18 16:39 UTC.
+- Câu watermark của member khi không có gì mới: `rows_read` 116. Một lần kéo cả hai bảng khoảng 228 dòng.
+
+Tính chi phí (giá đọc ngày 2026-12-19 tại https://developers.cloudflare.com/d1/platform/pricing/ và https://developers.cloudflare.com/workers/platform/pricing/):
+- Kéo 15 giây một lần: 5.760 lần mỗi ngày × 228 ≈ 1,3 triệu dòng mỗi ngày, khoảng 39 triệu mỗi tháng.
+- Workers Paid gồm sẵn 25 tỉ rows read mỗi tháng, quá mức là $0,001 cho mỗi triệu. Bộ chép dùng khoảng 0,16% phần gồm sẵn, nên thêm $0.
+- Request: 2 lần gọi mỗi lần kéo, khoảng 346 nghìn mỗi tháng, trong 10 triệu request gồm sẵn.
+- Tài khoản đang ở Workers Paid là suy luận: D1 prod nặng 851 MB, quá giới hạn 500 MB của gói Free. Chưa xem trang billing.
+
+Ngưỡng phải xem lại: khi org + member vượt khoảng 100 nghìn dòng, một tháng kéo 15 giây chạm khoảng 17 tỉ dòng, gần phần gồm sẵn. Lúc đó thêm index biểu thức cho updatedAt ở repo cũ (P2) hoặc kéo thưa hơn, vẫn dưới trần 60 giây.
 
 ## Đã kiểm trên máy (2026-12-19)
 - Lần pull đầu: 62 org, 113 member, 113 user trong 113 ms.
@@ -59,8 +72,7 @@ Câu truy vấn watermark quét cả bảng (OrganizationMember không có index
 - Dừng bộ chép quá 60 giây: module mới trả 503 READ_MODEL_STALE.
 
 ## Bước tiếp trước khi bật bộ chép trên prod
-WHY: mỗi lần kéo quét cả bảng, nên chi phí rows read của D1 tỉ lệ với số dòng thật × 5.760 lần mỗi ngày.
-1. Đếm số dòng trên D1 prod (chỉ đọc, anh chạy, vì lần em chạy truy vấn prod trước đây bị nền tảng chặn):
-   `npx wrangler d1 execute aikit_studio_prod --env aikit --remote --command "SELECT (SELECT COUNT(*) FROM Organization) AS orgs, (SELECT COUNT(*) FROM OrganizationMember) AS members, (SELECT COUNT(*) FROM User) AS users"`
-2. Đọc giá rows read hiện tại của D1 trên trang giá Cloudflare, tính chi phí tháng; nếu cao, chọn giữa chu kỳ kéo dài hơn (vẫn dưới trần 60 giây) và thêm index updatedAt ở repo cũ (P2).
-3. Ops/CTO deploy Worker organization-read-sync (đặt SYNC_HMAC_KEY bằng secret, database_id prod trong [env.aikit]).
+WHY: số dòng và giá đã đo ở trên, chi phí thêm bằng 0, nên chỉ còn bước deploy và nơi chạy Postgres.
+1. Đã xong: đếm số dòng D1 prod và tính chi phí (mục Chi phí trên prod).
+2. Ops/CTO deploy Worker organization-read-sync (đặt SYNC_HMAC_KEY bằng secret, database_id prod trong [env.aikit]).
+3. Tạo Postgres và chạy studio-api trên Laravel Cloud khi anh GO tài khoản (có chi phí), rồi đo lại p95 và RAM ở đó.
