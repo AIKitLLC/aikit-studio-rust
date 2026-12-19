@@ -71,13 +71,13 @@ Ngưỡng phải xem lại: khi org + member vượt khoảng 100 nghìn dòng, 
 - Đổi userName trên D1: reconcile làm mới, hai bên giống nhau.
 - Dừng bộ chép quá 60 giây: module mới trả 503 READ_MODEL_STALE.
 
-## Bước tiếp trước khi bật bộ chép trên prod
-WHY: số dòng và giá đã đo ở trên, chi phí thêm bằng 0, nên chỉ còn bước deploy và nơi chạy Postgres.
-1. Đã xong: đếm số dòng D1 prod và tính chi phí (mục Chi phí trên prod).
-2. Ops/CTO deploy Worker organization-read-sync (đặt SYNC_HMAC_KEY bằng secret, database_id prod trong [env.aikit]).
-3. Tạo Postgres và chạy studio-api trên Laravel Cloud khi anh GO tài khoản (có chi phí), rồi đo lại p95 và RAM ở đó.
+## Quyết định 2026-12-19, 9:00 sáng CST: chưa lên cloud
+Lời anh Tony: "Ko cần tài khoản cloud. ở private trước".
+- Code P1 nằm ở repo riêng tư AIKitLLC/aikit-studio-rust. Không mở tài khoản Laravel Cloud, không deploy Worker organization-read-sync.
+- WHY không deploy Worker một mình: không có Postgres nào kéo từ nó, nên deploy chỉ thêm một cửa vào D1 prod mà không dùng.
+- Chi phí D1 đã đo (mục Chi phí trên prod), nên khi anh muốn lên cloud thì chỉ còn hai bước: Ops/CTO deploy Worker (SYNC_HMAC_KEY bằng secret, database_id prod trong [env.aikit]) và tạo Postgres ở nơi anh chọn.
 
-Ước tính Laravel Cloud (giá từ bản lưu ngày 2026-10-28 của https://laravel.com/cloud/docs/pricing.md, chưa đọc được trang hôm nay vì laravel.com chặn trình duyệt của em):
+Ước tính Laravel Cloud để tham khảo khi đó (giá từ bản lưu ngày 2026-10-28 của https://laravel.com/cloud/docs/pricing.md, chưa đọc được trang hôm nay vì laravel.com chặn trình duyệt của em):
 - Kéo 15 giây một lần nghĩa là Postgres không bao giờ ngủ (mỗi truy vấn đặt lại thời gian chờ scale-to-zero), nên tính đủ 672 giờ mỗi tháng.
 - Serverless Postgres 0,25 CU: 672 × $0,106 × 0,25 ≈ $17,81. App Flex 512MB luôn chạy: 672 × $0,00893 ≈ $6,00. Lưu trữ 0,5 GB ≈ $0,25.
 - Gói Starter $5 kèm $5 tín dụng. Tổng khoảng $24 mỗi tháng.
