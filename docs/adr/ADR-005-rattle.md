@@ -49,7 +49,7 @@ bằng một bản chưa được chứng minh hay chưa kiểm thử parity.
   - `sync_memory.rt`: `MemorySource`/`MemorySink` cho test, theo các ca `tests/sync.rs`.
   - `http_input.rt`: `js_number`, `positive_int`, `path_id` — ép kiểu giống `Number()`/zod của
     route cũ; phần đọc query dùng `form_urlencoded` vẫn nằm ở adapter Rust.
-  - `main.rt`: harness 8 nhóm, 101 câu lệnh assert, 1661 dòng `.rt`; gồm 12 ca domain, các ca
+  - `main.rt`: harness 8 nhóm, 101 câu lệnh assert, 1660 dòng `.rt`; gồm 12 ca domain, các ca
     use-case từ `tests/use_cases.rs` (paging, quyền kế thừa, member đã xoá, org inactive, role
     LEGACY, get_member khác org, trang rỗng, lọc role/search), các ca sync-flow (page, idempotent,
     lookback bắt commit trễ, soft delete, reconcile hard delete + refresh user, chặn xoá oan),
