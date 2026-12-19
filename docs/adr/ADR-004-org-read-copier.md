@@ -57,3 +57,10 @@ Câu truy vấn watermark quét cả bảng (OrganizationMember không có index
 - Xoá cứng một member: pull không thấy, reconcile đánh dấu mất, hai bên lại giống nhau.
 - Đổi userName trên D1: reconcile làm mới, hai bên giống nhau.
 - Dừng bộ chép quá 60 giây: module mới trả 503 READ_MODEL_STALE.
+
+## Bước tiếp trước khi bật bộ chép trên prod
+WHY: mỗi lần kéo quét cả bảng, nên chi phí rows read của D1 tỉ lệ với số dòng thật × 5.760 lần mỗi ngày.
+1. Đếm số dòng trên D1 prod (chỉ đọc, anh chạy, vì lần em chạy truy vấn prod trước đây bị nền tảng chặn):
+   `npx wrangler d1 execute aikit_studio_prod --env aikit --remote --command "SELECT (SELECT COUNT(*) FROM Organization) AS orgs, (SELECT COUNT(*) FROM OrganizationMember) AS members, (SELECT COUNT(*) FROM User) AS users"`
+2. Đọc giá rows read hiện tại của D1 trên trang giá Cloudflare, tính chi phí tháng; nếu cao, chọn giữa chu kỳ kéo dài hơn (vẫn dưới trần 60 giây) và thêm index updatedAt ở repo cũ (P2).
+3. Ops/CTO deploy Worker organization-read-sync (đặt SYNC_HMAC_KEY bằng secret, database_id prod trong [env.aikit]).
