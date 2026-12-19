@@ -16,7 +16,7 @@ wire errors, pagination, the access/list/get use cases against an in-memory
 `OrgReadStore` (`tests/use_cases.rs`), pull/reconcile with in-memory
 `SyncSource`/`SyncSink` doubles (`tests/sync.rs`: paging, lookback, soft/hard delete,
 user refresh, safety stop), and HTTP input coercion (`js_number`, `positive_int`,
-`path_id`) from the Rust route code.
+`path_id`) and list-query parsing (`list_query`, form-urlencoded decoder) from the Rust route code.
 - The crate uses Rattle's Rust dialect (`#![dialect(Rust)]`): Rattle lowers it
   and checks memory safety, but integer overflow, indexing and casts are checked
   at run time. A verdict here is not a functional-correctness proof.
@@ -29,5 +29,5 @@ rattle-run --proved path/to/rattle/organization-core
 ```
 
 The executable runs the Rust domain unit-test cases, use-case cases, sync-flow cases,
-HTTP-input cases and a few additional edge cases (float path segments, role ties, page
-edges, watermark clamp). Exit status 0 means every assertion passed.
+HTTP-input/query cases and a few additional edge cases (float path segments, role ties,
+page edges, watermark clamp). Exit status 0 means every assertion passed.
