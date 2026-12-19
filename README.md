@@ -24,9 +24,13 @@ cargo test -p organization -p studio-api                # rules and parsing
 BACKEND=new BASE_URL=http://127.0.0.1:8000 DATABASE_URL=postgres://postgres@127.0.0.1/studio_api \
   JWT_SECRET=<same as .env> cargo test -p contract-tests --test ct_members
 ```
+Old Worker (parity): in a lumilink-be checkout run `pnpm install`, `pnpm exec prisma generate`, then
+`LUMILINK_BE=$PWD pnpm exec tsx <this repo>/contract-tests/tools/boot-old-worker.ts`, and run the suite
+with `BACKEND=old BASE_URL=http://127.0.0.1:8787 JWT_SECRET=contract-test-secret
+WORKER_SERVICE_TOKEN=contract-test-worker-service-token`.
+
 Build `contract-tests` in its own target dir (`CARGO_TARGET_DIR=...`): built together with the app,
 Laravel's rustls feature leaks into reqwest and the load tool panics on start.
 
 ## Not done yet
-Copier D1 -> Postgres (watermark pull via a Worker, nightly reconcile), the old-Worker run of the
-contract suite, deploy to Laravel Cloud. See docs/p1-measurements.md.
+Copier D1 -> Postgres (watermark pull via a Worker, nightly reconcile), deploy to Laravel Cloud. See docs/p1-measurements.md.
