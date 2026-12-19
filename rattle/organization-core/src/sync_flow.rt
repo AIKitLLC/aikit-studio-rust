@@ -1,0 +1,260 @@
+//! Pull and reconcile algorithms for the D1 -> Postgres read model. Ported from
+//! `modules/organization/src/sync/{pull,reconcile}.rs`. Production adapters are Rust;
+//! this experiment uses synchronous source/sink traits and in-memory fakes.
+
+use crate::sync::{
+    ChangeTable, IdTable, MemberRow, OrgRow, UserRow, Watermark, start_from,
+};
+
+const IDS_PER_CALL: usize = 500;
+
+/// A failure of either side. The text is for logs only.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncError(pub String);
+
+/// The old side: the read-only sync Worker in front of D1.
+pub trait SyncSource {
+    fn org_changes(&self, after: Watermark, limit: u32) -> Result<Vec<OrgRow>, SyncError>;
+    fn member_changes(&self, after: Watermark, limit: u32) -> Result<Vec<MemberRow>, SyncError>;
+    fn users_by_ids(&self, ids: &[i64]) -> Result<Vec<UserRow>, SyncError>;
+    fn orgs_by_ids(&self, ids: &[i64]) -> Result<Vec<OrgRow>, SyncError>;
+    fn members_by_ids(&self, ids: &[i64]) -> Result<Vec<MemberRow>, SyncError>;
+    fn ids(&self, table: IdTable, after_id: i64, limit: u32) -> Result<Vec<i64>, SyncError>;
+}
+
+/// The new side: the read model.
+pub trait SyncSink {
+    fn watermark(&self, table: ChangeTable) -> Result<Option<Watermark>, SyncError>;
+    fn save_watermark(&mut self, table: ChangeTable, wm: Watermark) -> Result<(), SyncError>;
+    fn upsert_orgs(&mut self, rows: &[OrgRow]) -> Result<(), SyncError>;
+    fn upsert_members(&mut self, rows: &[MemberRow]) -> Result<(), SyncError>;
+    fn upsert_users(&mut self, rows: &[UserRow]) -> Result<(), SyncError>;
+    fn ids(&self, table: IdTable) -> Result<Vec<i64>, SyncError>;
+    fn referenced_user_ids(&self) -> Result<Vec<i64>, SyncError>;
+    fn mark_gone(&mut self, table: IdTable, ids: &[i64]) -> Result<(), SyncError>;
+    fn mark_pull_done(&mut self, at_ms: i64) -> Result<(), SyncError>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PullReport {
+    pub orgs: usize,
+    pub members: usize,
+    pub users: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ReconcileReport {
+    /// Per table, in the order organization, member, user.
+    pub gone: [usize; 3],
+    /// Rows copied (users: refreshed or added), same order.
+    pub copied: [usize; 3],
+}
+
+fn max_watermark(a: Watermark, b: Watermark) -> Watermark {
+    if a.updated_ms > b.updated_ms || (a.updated_ms == b.updated_ms && a.id >= b.id) { a } else { b }
+}
+
+fn contains(xs: &[i64], value: i64) -> bool {
+    for x in xs {
+        if *x == value {
+            return true;
+        }
+    }
+    false
+}
+
+fn sorted_unique(mut values: Vec<i64>) -> Vec<i64> {
+    values.sort();
+    let mut out = Vec::new();
+    for value in values {
+        if !out.contains(&value) {
+            out.push(value);
+        }
+    }
+    out
+}
+
+fn chunk_end(start: usize, length: usize) -> usize {
+    let mut end = start + IDS_PER_CALL;
+    if end > length {
+        end = length;
+    }
+    end
+}
+
+/// Copies every change since the stored watermark (minus lookback), organizations first, and
+/// records `started_ms` as the pull's time (the start is the safe lower bound on freshness).
+pub fn pull_once<S: SyncSource, K: SyncSink>(
+    source: &S,
+    sink: &mut K,
+    started_ms: i64,
+    prev_batch_ms: i64,
+    page: u32,
+) -> Result<PullReport, SyncError> {
+    let mut report = PullReport::default();
+
+    // Organizations first: the access check walks them.
+    let stored = sink.watermark(ChangeTable::Organization)?;
+    let mut cursor = start_from(stored, prev_batch_ms);
+    loop {
+        let rows = source.org_changes(cursor, page)?;
+        if rows.is_empty() {
+            break;
+        }
+        sink.upsert_orgs(&rows)?;
+        report.orgs += rows.len();
+        let last = &rows[rows.len() - 1];
+        cursor = Watermark { updated_ms: last.updated_ms, id: last.id };
+        if rows.len() < page as usize {
+            break;
+        }
+    }
+    let saved = match stored {
+        Some(wm) => max_watermark(wm, cursor),
+        None => cursor,
+    };
+    sink.save_watermark(ChangeTable::Organization, saved)?;
+
+    // Members, then users before each member page so a member never reads without its user.
+    let stored = sink.watermark(ChangeTable::Member)?;
+    let mut cursor = start_from(stored, prev_batch_ms);
+    loop {
+        let rows = source.member_changes(cursor, page)?;
+        if rows.is_empty() {
+            break;
+        }
+        let mut user_ids = Vec::new();
+        for member in &rows {
+            if !user_ids.contains(&member.user_id) {
+                user_ids.push(member.user_id);
+            }
+        }
+        user_ids.sort();
+        let mut start = 0;
+        while start < user_ids.len() {
+            let end = chunk_end(start, user_ids.len());
+            let chunk = &user_ids[start..end];
+            let users = source.users_by_ids(chunk)?;
+            sink.upsert_users(&users)?;
+            report.users += users.len();
+            start = end;
+        }
+        sink.upsert_members(&rows)?;
+        report.members += rows.len();
+        let last = &rows[rows.len() - 1];
+        cursor = Watermark { updated_ms: last.updated_ms, id: last.id };
+        if rows.len() < page as usize {
+            break;
+        }
+    }
+    let saved = match stored {
+        Some(wm) => max_watermark(wm, cursor),
+        None => cursor,
+    };
+    sink.save_watermark(ChangeTable::Member, saved)?;
+    sink.mark_pull_done(started_ms)?;
+    Ok(report)
+}
+
+fn all_source_ids<S: SyncSource>(source: &S, table: IdTable) -> Result<Vec<i64>, SyncError> {
+    let mut out = Vec::new();
+    let mut after = 0;
+    loop {
+        let ids = source.ids(table, after, IDS_PER_CALL as u32)?;
+        if ids.is_empty() {
+            break;
+        }
+        let last = ids[ids.len() - 1];
+        let full = ids.len() == IDS_PER_CALL;
+        for id in ids {
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        if !full {
+            break;
+        }
+        after = last;
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// The nightly full-id comparison: mark hard deletes, refresh users, copy anything missing.
+/// Safety stop: if the source looks empty or more than `max_gone_ratio` of a table would be
+/// marked gone, return an error before marking anything for that table.
+pub fn reconcile_once<S: SyncSource, K: SyncSink>(
+    source: &S,
+    sink: &mut K,
+    max_gone_ratio: f64,
+) -> Result<ReconcileReport, SyncError> {
+    let mut report = ReconcileReport::default();
+    let tables = [IdTable::Organization, IdTable::Member, IdTable::User];
+    let mut index = 0;
+    while index < tables.len() {
+        let table = tables[index];
+        let local = sorted_unique(sink.ids(table)?);
+        let remote = all_source_ids(source, table)?;
+        let mut gone = Vec::new();
+        for id in &local {
+            if !contains(&remote, *id) {
+                gone.push(*id);
+            }
+        }
+        if !local.is_empty()
+            && (remote.is_empty() || gone.len() as f64 > max_gone_ratio * local.len() as f64)
+        {
+            let message = format!(
+                "reconcile stopped on {}: {} of {} rows would be marked gone (source has {})",
+                table.as_str(), gone.len(), local.len(), remote.len()
+            );
+            return Err(SyncError(message));
+        }
+        let mut start = 0;
+        while start < gone.len() {
+            let end = chunk_end(start, gone.len());
+            sink.mark_gone(table, &gone[start..end])?;
+            start = end;
+        }
+        report.gone[index] = gone.len();
+
+        let mut to_copy = Vec::new();
+        match table {
+            IdTable::User => {
+                // Refresh every kept user, and add users that copied members need.
+                for id in &local {
+                    if contains(&remote, *id) {
+                        to_copy.push(*id);
+                    }
+                }
+                let needed = sorted_unique(sink.referenced_user_ids()?);
+                for id in &needed {
+                    if !contains(&local, *id) && contains(&remote, *id) {
+                        to_copy.push(*id);
+                    }
+                }
+            }
+            _ => {
+                for id in &remote {
+                    if !contains(&local, *id) {
+                        to_copy.push(*id);
+                    }
+                }
+            }
+        }
+        let mut start = 0;
+        while start < to_copy.len() {
+            let end = chunk_end(start, to_copy.len());
+            let chunk = &to_copy[start..end];
+            match table {
+                IdTable::Organization => sink.upsert_orgs(&source.orgs_by_ids(chunk)?)?,
+                IdTable::Member => sink.upsert_members(&source.members_by_ids(chunk)?)?,
+                IdTable::User => sink.upsert_users(&source.users_by_ids(chunk)?)?,
+            }
+            start = end;
+        }
+        report.copied[index] = to_copy.len();
+        index += 1;
+    }
+    Ok(report)
+}

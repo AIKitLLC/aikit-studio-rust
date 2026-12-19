@@ -1,0 +1,269 @@
+//! In-memory test doubles for the Rattle sync flow. Ported from
+//! `modules/organization/tests/sync.rs`; test cases keep rows in ascending
+//! `(updated_ms, id)` order so the fake source matches the Worker's query order.
+
+use crate::sync::{ChangeTable, IdTable, MemberRow, OrgRow, UserRow, Watermark};
+use crate::sync_flow::{SyncError, SyncSink, SyncSource};
+
+#[derive(Default)]
+pub struct MemorySource {
+    pub orgs: Vec<OrgRow>,
+    pub members: Vec<MemberRow>,
+    pub users: Vec<UserRow>,
+}
+
+#[derive(Default)]
+pub struct MemorySink {
+    pub orgs: Vec<OrgRow>,
+    pub members: Vec<MemberRow>,
+    pub users: Vec<UserRow>,
+    pub org_wm: Option<Watermark>,
+    pub member_wm: Option<Watermark>,
+    pub done: Option<i64>,
+}
+
+impl SyncSource for MemorySource {
+    fn org_changes(&self, after: Watermark, limit: u32) -> Result<Vec<OrgRow>, SyncError> {
+        let mut out = Vec::new();
+        for row in &self.orgs {
+            if row.updated_ms > after.updated_ms
+                || (row.updated_ms == after.updated_ms && row.id > after.id)
+            {
+                if out.len() < limit as usize {
+                    out.push(row.clone());
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn member_changes(&self, after: Watermark, limit: u32) -> Result<Vec<MemberRow>, SyncError> {
+        let mut out = Vec::new();
+        for row in &self.members {
+            if row.updated_ms > after.updated_ms
+                || (row.updated_ms == after.updated_ms && row.id > after.id)
+            {
+                if out.len() < limit as usize {
+                    out.push(row.clone());
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn users_by_ids(&self, ids: &[i64]) -> Result<Vec<UserRow>, SyncError> {
+        let mut out = Vec::new();
+        for row in &self.users {
+            if ids.contains(&row.id) {
+                out.push(row.clone());
+            }
+        }
+        Ok(out)
+    }
+
+    fn orgs_by_ids(&self, ids: &[i64]) -> Result<Vec<OrgRow>, SyncError> {
+        let mut out = Vec::new();
+        for row in &self.orgs {
+            if ids.contains(&row.id) {
+                out.push(row.clone());
+            }
+        }
+        Ok(out)
+    }
+
+    fn members_by_ids(&self, ids: &[i64]) -> Result<Vec<MemberRow>, SyncError> {
+        let mut out = Vec::new();
+        for row in &self.members {
+            if ids.contains(&row.id) {
+                out.push(row.clone());
+            }
+        }
+        Ok(out)
+    }
+
+    fn ids(&self, table: IdTable, after_id: i64, limit: u32) -> Result<Vec<i64>, SyncError> {
+        let mut ids = Vec::new();
+        match table {
+            IdTable::Organization => {
+                for row in &self.orgs {
+                    if row.id > after_id {
+                        ids.push(row.id);
+                    }
+                }
+            }
+            IdTable::Member => {
+                for row in &self.members {
+                    if row.id > after_id {
+                        ids.push(row.id);
+                    }
+                }
+            }
+            IdTable::User => {
+                for row in &self.users {
+                    if row.id > after_id {
+                        ids.push(row.id);
+                    }
+                }
+            }
+        }
+        ids.sort();
+        let mut out = Vec::new();
+        for id in ids {
+            if out.len() < limit as usize {
+                out.push(id);
+            }
+        }
+        Ok(out)
+    }
+}
+
+fn put_org(rows: &mut Vec<OrgRow>, row: &OrgRow) {
+    let mut i = 0;
+    while i < rows.len() {
+        if rows[i].id == row.id {
+            rows[i] = row.clone();
+            return;
+        }
+        i += 1;
+    }
+    rows.push(row.clone());
+}
+
+fn put_member(rows: &mut Vec<MemberRow>, row: &MemberRow) {
+    let mut i = 0;
+    while i < rows.len() {
+        if rows[i].id == row.id {
+            rows[i] = row.clone();
+            return;
+        }
+        i += 1;
+    }
+    rows.push(row.clone());
+}
+
+fn put_user(rows: &mut Vec<UserRow>, row: &UserRow) {
+    let mut i = 0;
+    while i < rows.len() {
+        if rows[i].id == row.id {
+            rows[i] = row.clone();
+            return;
+        }
+        i += 1;
+    }
+    rows.push(row.clone());
+}
+
+impl SyncSink for MemorySink {
+    fn watermark(&self, table: ChangeTable) -> Result<Option<Watermark>, SyncError> {
+        match table {
+            ChangeTable::Organization => Ok(self.org_wm),
+            ChangeTable::Member => Ok(self.member_wm),
+        }
+    }
+
+    fn save_watermark(&mut self, table: ChangeTable, wm: Watermark) -> Result<(), SyncError> {
+        match table {
+            ChangeTable::Organization => self.org_wm = Some(wm),
+            ChangeTable::Member => self.member_wm = Some(wm),
+        }
+        Ok(())
+    }
+
+    fn upsert_orgs(&mut self, rows: &[OrgRow]) -> Result<(), SyncError> {
+        for row in rows {
+            put_org(&mut self.orgs, row);
+        }
+        Ok(())
+    }
+
+    fn upsert_members(&mut self, rows: &[MemberRow]) -> Result<(), SyncError> {
+        for row in rows {
+            put_member(&mut self.members, row);
+        }
+        Ok(())
+    }
+
+    fn upsert_users(&mut self, rows: &[UserRow]) -> Result<(), SyncError> {
+        for row in rows {
+            put_user(&mut self.users, row);
+        }
+        Ok(())
+    }
+
+    fn ids(&self, table: IdTable) -> Result<Vec<i64>, SyncError> {
+        let mut ids = Vec::new();
+        match table {
+            IdTable::Organization => {
+                for row in &self.orgs {
+                    ids.push(row.id);
+                }
+            }
+            IdTable::Member => {
+                for row in &self.members {
+                    ids.push(row.id);
+                }
+            }
+            IdTable::User => {
+                for row in &self.users {
+                    ids.push(row.id);
+                }
+            }
+        }
+        ids.sort();
+        Ok(ids)
+    }
+
+    fn referenced_user_ids(&self) -> Result<Vec<i64>, SyncError> {
+        let mut ids = Vec::new();
+        for row in &self.members {
+            ids.push(row.user_id);
+        }
+        Ok(ids)
+    }
+
+    fn mark_gone(&mut self, table: IdTable, ids: &[i64]) -> Result<(), SyncError> {
+        match table {
+            IdTable::Organization => {
+                for id in ids {
+                    let mut i = 0;
+                    while i < self.orgs.len() {
+                        if self.orgs[i].id == *id {
+                            self.orgs[i].is_deleted = 1;
+                        }
+                        i += 1;
+                    }
+                }
+            }
+            IdTable::Member => {
+                for id in ids {
+                    let mut i = 0;
+                    while i < self.members.len() {
+                        if self.members[i].id == *id && self.members[i].deleted_at.is_none() {
+                            self.members[i].deleted_at = Some("gone".to_string());
+                        }
+                        i += 1;
+                    }
+                }
+            }
+            IdTable::User => {
+                for id in ids {
+                    let mut i = 0;
+                    while i < self.users.len() {
+                        if self.users[i].id == *id {
+                            let removed = self.users.remove(i);
+                            drop(removed);
+                        } else {
+                            i += 1;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn mark_pull_done(&mut self, at_ms: i64) -> Result<(), SyncError> {
+        self.done = Some(at_ms);
+        Ok(())
+    }
+}

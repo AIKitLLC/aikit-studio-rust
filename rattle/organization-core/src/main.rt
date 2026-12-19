@@ -10,6 +10,8 @@ mod memory_store;
 mod port;
 mod role;
 mod sync;
+mod sync_flow;
+mod sync_memory;
 mod views;
 
 use crate::app::{effective_role_in, get_member, list_members};
@@ -18,7 +20,9 @@ use crate::lineage::{OrgNode, effective_role, ids_to_load, path_ids, walk, Linea
 use crate::memory_store::MemoryStore;
 use crate::port::ListMembersQuery;
 use crate::role::MemberRole::{self, Admin, Member, Owner, Viewer};
-use crate::sync::{ChangeTable, MAX_COPY_LAG_MS, MIN_LOOKBACK_MS, Watermark, is_fresh, start_from};
+use crate::sync::{ChangeTable, MAX_COPY_LAG_MS, MIN_LOOKBACK_MS, MemberRow, OrgRow, UserRow, Watermark, is_fresh, start_from};
+use crate::sync_flow::{pull_once, reconcile_once};
+use crate::sync_memory::{MemorySink, MemorySource};
 use crate::views::total_pages;
 
 fn node(id: i64, parent: Option<i64>) -> OrgNode {
@@ -226,6 +230,184 @@ fn use_case_tests() {
     assert!(filtered.total == 1 && filtered.data[0].id == 22);
 }
 
+const BASE: i64 = 1_797_685_000_000;
+
+fn sync_org(id: i64, ms: i64) -> OrgRow {
+    OrgRow {
+        id: id,
+        parent_id: None,
+        path: "/org".to_string(),
+        status: "Active".to_string(),
+        is_deleted: 0,
+        kind: "TEAM".to_string(),
+        updated_ms: ms,
+    }
+}
+
+fn sync_member(id: i64, org: i64, user: i64, ms: i64) -> MemberRow {
+    MemberRow {
+        id: id,
+        organization_id: org,
+        user_id: user,
+        role: "MEMBER".to_string(),
+        is_root_owner: false,
+        joined_at: "2026-12-19T00:00:00.000Z".to_string(),
+        deleted_at: None,
+        created_at: "2026-12-19T00:00:00.000Z".to_string(),
+        updated_at: "2026-12-19T00:00:00.000Z".to_string(),
+        updated_ms: ms,
+    }
+}
+
+fn sync_user(id: i64) -> UserRow {
+    UserRow {
+        id: id,
+        email: format!("u{}@x.test", id),
+        user_name: format!("U{}", id),
+    }
+}
+
+fn seeded_source() -> MemorySource {
+    let mut source = MemorySource::default();
+    source.orgs.push(sync_org(1, BASE + 1_000));
+    source.orgs.push(sync_org(2, BASE + 2_000));
+    let mut i = 0;
+    while i < 5 {
+        source.members.push(sync_member(10 + i, 1, 100 + i, BASE + 3_000 + i));
+        source.users.push(sync_user(100 + i));
+        i += 1;
+    }
+    source
+}
+
+fn sync_flow_tests() {
+    // First pull copies everything in pages and marks the start time as done.
+    let source = seeded_source();
+    let mut sink = MemorySink::default();
+    let report = pull_once(&source, &mut sink, 99, 0, 2).unwrap();
+    assert!(report.orgs == 2 && report.members == 5 && report.users == 5);
+    assert!(sink.members.len() == 5);
+    assert!(sink.done == Some(99));
+    assert!(sink.member_wm == Some(Watermark { updated_ms: BASE + 3_004, id: 14 }));
+
+    // A rerun is idempotent and the watermark never moves backwards.
+    let source = seeded_source();
+    let mut sink = MemorySink::default();
+    pull_once(&source, &mut sink, 1, 0, 100).unwrap();
+    pull_once(&source, &mut sink, 2, 0, 100).unwrap();
+    assert!(sink.members.len() == 5);
+    assert!(sink.member_wm.unwrap().id == 14);
+
+    // A late commit behind the watermark is caught by the lookback window.
+    let mut source = seeded_source();
+    let mut sink = MemorySink::default();
+    pull_once(&source, &mut sink, 1, 0, 100).unwrap();
+    source.members.push(sync_member(99, 1, 100, BASE + 3_004 - 120_000));
+    pull_once(&source, &mut sink, 2, 0, 100).unwrap();
+    let mut caught = false;
+    for m in &sink.members {
+        if m.id == 99 {
+            caught = true;
+        }
+    }
+    assert!(caught);
+
+    // A soft delete comes through the next pull.
+    let mut source = seeded_source();
+    let mut sink = MemorySink::default();
+    pull_once(&source, &mut sink, 1, 0, 100).unwrap();
+    for m in &mut source.members {
+        if m.id == 12 {
+            m.deleted_at = Some("2026-12-19T01:00:00.000Z".to_string());
+            m.updated_ms = BASE + 9_000;
+        }
+    }
+    pull_once(&source, &mut sink, 2, 0, 100).unwrap();
+    let mut soft_deleted = false;
+    for m in &sink.members {
+        if m.id == 12 && m.deleted_at.is_some() {
+            soft_deleted = true;
+        }
+    }
+    assert!(soft_deleted);
+
+    // Reconcile finds hard deletes and refreshes every kept user.
+    let mut source = seeded_source();
+    let mut sink = MemorySink::default();
+    pull_once(&source, &mut sink, 1, 0, 100).unwrap();
+    let mut i = 0;
+    while i < source.orgs.len() {
+        if source.orgs[i].id == 2 {
+            let removed = source.orgs.remove(i);
+            drop(removed);
+        } else {
+            i += 1;
+        }
+    }
+    let mut i = 0;
+    while i < source.members.len() {
+        if source.members[i].user_id == 104 {
+            let removed = source.members.remove(i);
+            drop(removed);
+        } else {
+            i += 1;
+        }
+    }
+    let mut i = 0;
+    while i < source.users.len() {
+        if source.users[i].id == 104 {
+            let removed = source.users.remove(i);
+            drop(removed);
+        } else {
+            if source.users[i].id == 101 {
+                source.users[i].user_name = "Renamed".to_string();
+            }
+            i += 1;
+        }
+    }
+    let report = reconcile_once(&source, &mut sink, 0.5).unwrap();
+    assert!(report.gone == [1, 1, 1]);
+    let mut org_deleted = false;
+    for org in &sink.orgs {
+        if org.id == 2 && org.is_deleted == 1 {
+            org_deleted = true;
+        }
+    }
+    assert!(org_deleted);
+    let mut member_deleted = false;
+    for m in &sink.members {
+        if m.id == 14 && m.deleted_at.is_some() {
+            member_deleted = true;
+        }
+    }
+    assert!(member_deleted);
+    let mut user_104_gone = true;
+    let mut user_101_renamed = false;
+    for u in &sink.users {
+        if u.id == 104 {
+            user_104_gone = false;
+        }
+        if u.id == 101 && u.user_name == "Renamed" {
+            user_101_renamed = true;
+        }
+    }
+    assert!(user_104_gone && user_101_renamed);
+
+    // Safety stop: an empty source must not wipe the read model.
+    let mut source = seeded_source();
+    let mut sink = MemorySink::default();
+    pull_once(&source, &mut sink, 1, 0, 100).unwrap();
+    source.members.clear();
+    assert!(reconcile_once(&source, &mut sink, 0.5).is_err());
+    let mut any_deleted = false;
+    for m in &sink.members {
+        if m.deleted_at.is_some() {
+            any_deleted = true;
+        }
+    }
+    assert!(!any_deleted);
+}
+
 fn main() {
     role_tests();
     path_tests();
@@ -233,5 +415,6 @@ fn main() {
     sync_tests();
     error_and_view_tests();
     use_case_tests();
+    sync_flow_tests();
     println!("organization-core: all Rattle assertions passed");
 }

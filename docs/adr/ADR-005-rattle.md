@@ -29,8 +29,8 @@ bằng một bản chưa được chứng minh hay chưa kiểm thử parity.
 
 ## Đã làm
 - Thêm [`rattle/organization-core`](../../rattle/organization-core/README.md): bản port bằng
-  **Rattle Rust dialect** (`#![dialect(Rust)]`) của luật domain, use case đọc member và helper
-  sync thuần trong P1.
+  **Rattle Rust dialect** (`#![dialect(Rust)]`) của luật domain, use case đọc member, helper sync
+  thuần và thuật toán pull/reconcile trong P1.
   - `role.rt`: `MemberRole` (parse bốn role, rank, OWNER/ADMIN inheritance, max).
   - `lineage.rt`: `OrgNode`, `LineageOptions`, `path_ids`, `ids_to_load`, `walk` (fail closed
     trước org thiếu/inactive/deleted/SYSTEM, dừng vòng lặp), `effective_role`.
@@ -43,17 +43,22 @@ bằng một bản chưa được chứng minh hay chưa kiểm thử parity.
     fail closed, member khác org trả `MemberNotFound`.
   - `memory_store.rt`: adapter trong bộ nhớ cùng bộ lọc role/search/page với
     `modules/organization/tests/support/mod.rs`.
-  - `main.rt`: harness 6 nhóm, 68 câu lệnh assert, 839 dòng `.rt`; gồm 12 ca domain, các ca
+  - `sync_flow.rt`: trait `SyncSource`/`SyncSink`, `pull_once` (watermark + lookback, page, users
+    trước members, lưu watermark, `mark_pull_done`) và `reconcile_once` (hard delete, refresh
+    user, safety stop khi nguồn rỗng hoặc vượt `max_gone_ratio`).
+  - `sync_memory.rt`: `MemorySource`/`MemorySink` cho test, theo các ca `tests/sync.rs`.
+  - `main.rt`: harness 7 nhóm, 82 câu lệnh assert, 1550 dòng `.rt`; gồm 12 ca domain, các ca
     use-case từ `tests/use_cases.rs` (paging, quyền kế thừa, member đã xoá, org inactive, role
-    LEGACY, get_member khác org, trang rỗng, lọc role/search) và ca biên.
+    LEGACY, get_member khác org, trang rỗng, lọc role/search), các ca sync-flow (page, idempotent,
+    lookback bắt commit trễ, soft delete, reconcile hard delete + refresh user, chặn xoá oan) và ca biên.
 - Chạy kiểm chứng trong VM x86-64 Linux tạm (QEMU TCG) bằng prebuilt **không chính thức**
   [mikamika06/rattleup rattle-3237c1496](https://github.com/mikamika06/rattleup/releases/tag/rattle-3237c1496),
   build từ đúng commit upstream; archive `.tar.zst` có SHA-256
   `71fce15c5c67b74e81a5236d9e5d1a3018adb6ad7244cd82bafa6cd810b3d78f` đã khớp khi tải.
   Không tải binary này vào repo và không dùng nó trong production; đây chỉ là công cụ thử nghiệm.
 - Kết quả đo trong VM:
-  - `rattle-run --unproved` exit 0, in `organization-core: all Rattle assertions passed` (khoảng 21,7 giây).
-  - `rattle-run --proved` exit 0, in cùng dòng đó (khoảng 15 phút 51 giây, 31m54s user, 11m0s sys;
+  - `rattle-run --unproved` exit 0, in `organization-core: all Rattle assertions passed` (5,8 giây với cache đã ấm).
+  - `rattle-run --proved` exit 0, in cùng dòng đó (10 phút 47 giây, 28m9s user, 7m8s sys;
     đây là thời gian QEMU TCG, không phải benchmark native).
   - `--proved` là phán quyết bộ nhớ/an toàn của Rattle cho crate này; nó không phải chứng minh
     functional correctness của API và không thay contract test Rust.
@@ -70,10 +75,10 @@ bằng một bản chưa được chứng minh hay chưa kiểm thử parity.
 - Repo `AIKitLLC/aikit-studio-rust` được đưa public theo yêu cầu; code hiện ghi `UNLICENSED`
   (public đọc được, không phải giấy phép mã nguồn mở). Nếu muốn open-source thực sự, cần chọn
   giấy phép riêng.
-- `rattle/organization-core` là bằng chứng thử nghiệm: domain, sync helper và ba use case đọc
-  member (qua trait `OrgReadStore` + adapter trong bộ nhớ) đã chạy và qua `--proved` bằng Rust
-  dialect của Rattle. Nó không nối vào HTTP/Postgres/D1, không có auth thật hay adapter production,
-  không phải bản viết lại của service.
+- `rattle/organization-core` là bằng chứng thử nghiệm: domain, sync helper, ba use case đọc
+  member (qua trait `OrgReadStore` + adapter trong bộ nhớ) và thuật toán pull/reconcile (qua
+  source/sink trong bộ nhớ) đã chạy và qua `--proved` bằng Rust dialect của Rattle. Nó không nối
+  vào HTTP/Postgres/D1, không có auth thật hay adapter production, không phải bản viết lại của service.
 
 ## Còn thiếu để chuyển hẳn sang Rattle
 1. Rattle cần được maintain, security audit và có đường build chính thức trên máy phát triển / CI.
