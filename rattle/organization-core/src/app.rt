@@ -1,0 +1,86 @@
+//! P1 member-read use cases. Ported from
+//! `modules/organization/src/app/{access,list_members,get_member}.rs`.
+//! Access is always checked first; no role looks exactly like a missing org (ORG-HR-04).
+
+use crate::errors::ReadError;
+use crate::lineage::{self, LineageOptions};
+use crate::port::{ListMembersQuery, OrgReadStore};
+use crate::role::MemberRole;
+use crate::views::{MemberPage, MemberView, total_pages};
+
+fn store_error(message: String) -> ReadError {
+    ReadError::Store(message)
+}
+
+/// The caller's direct role, or OWNER/ADMIN inherited from an active ancestor. `None` = no access.
+pub fn effective_role_in<S: OrgReadStore>(
+    store: &S,
+    org_id: i64,
+    user_id: i64,
+) -> Result<Option<MemberRole>, ReadError> {
+    let path = match store.org_path(org_id) {
+        Ok(Some(path)) => path,
+        Ok(None) => return Ok(None),
+        Err(error) => return Err(store_error(error.0)),
+    };
+    let ids = lineage::ids_to_load(org_id, &path);
+    let nodes = match store.org_nodes(&ids) {
+        Ok(nodes) => nodes,
+        Err(error) => return Err(store_error(error.0)),
+    };
+    let chain = lineage::walk(org_id, &nodes, LineageOptions::default());
+    if chain.is_empty() {
+        return Ok(None);
+    }
+    let rows = match store.active_memberships(&chain, user_id) {
+        Ok(rows) => rows,
+        Err(error) => return Err(store_error(error.0)),
+    };
+    Ok(lineage::effective_role(&chain, &rows))
+}
+
+/// `ListOrganizationMembersUseCase` + `getMembers`: access first, then the filtered page.
+pub fn list_members<S: OrgReadStore>(
+    store: &S,
+    query: &ListMembersQuery,
+    requester_id: i64,
+) -> Result<MemberPage, ReadError> {
+    let role = effective_role_in(store, query.organization_id, requester_id)?;
+    if role.is_none() {
+        return Err(ReadError::OrganizationNotFound(query.organization_id));
+    }
+    let (data, total) = match store.list_members(query) {
+        Ok(page) => page,
+        Err(error) => return Err(store_error(error.0)),
+    };
+    Ok(MemberPage {
+        data: data,
+        total: total,
+        page: query.page,
+        limit: query.limit,
+        total_pages: total_pages(total, query.limit),
+    })
+}
+
+/// Access first, then the member, then that it belongs to the org in the path.
+/// A member of another org reads as not found, never as forbidden.
+pub fn get_member<S: OrgReadStore>(
+    store: &S,
+    org_id: i64,
+    member_id: i64,
+    requester_id: i64,
+) -> Result<MemberView, ReadError> {
+    let role = effective_role_in(store, org_id, requester_id)?;
+    if role.is_none() {
+        return Err(ReadError::OrganizationNotFound(org_id));
+    }
+    let member = match store.member_by_id(member_id) {
+        Ok(Some(member)) => member,
+        Ok(None) => return Err(ReadError::MemberNotFound),
+        Err(error) => return Err(store_error(error.0)),
+    };
+    if member.organization_id != org_id {
+        return Err(ReadError::MemberNotFound);
+    }
+    Ok(member)
+}

@@ -29,7 +29,8 @@ bằng một bản chưa được chứng minh hay chưa kiểm thử parity.
 
 ## Đã làm
 - Thêm [`rattle/organization-core`](../../rattle/organization-core/README.md): bản port bằng
-  **Rattle Rust dialect** (`#![dialect(Rust)]`) của các luật thuần trong P1.
+  **Rattle Rust dialect** (`#![dialect(Rust)]`) của luật domain, use case đọc member và helper
+  sync thuần trong P1.
   - `role.rt`: `MemberRole` (parse bốn role, rank, OWNER/ADMIN inheritance, max).
   - `lineage.rt`: `OrgNode`, `LineageOptions`, `path_ids`, `ids_to_load`, `walk` (fail closed
     trước org thiếu/inactive/deleted/SYSTEM, dừng vòng lặp), `effective_role`.
@@ -37,16 +38,22 @@ bằng một bản chưa được chứng minh hay chưa kiểm thử parity.
     `ChangeTable`, `IdTable` và các struct row.
   - `errors.rt`: `ReadError` -> `WireError` (404/500, ORG_NOT_FOUND/MEMBER_NOT_FOUND).
   - `views.rt`: view structs và `total_pages`.
-  - `main.rt`: harness 5 nhóm kiểm tra, 51 assertion, gồm 12 ca gốc của unit test Rust và thêm ca
-    biên (path float, role ties, page 0/1/20/21, clamp watermark, wire error).
+  - `port.rt`: `StoreError`, `ListMembersQuery`, trait `OrgReadStore` (bản sync của port Rust).
+  - `app.rt`: `effective_role_in`, `list_members`, `get_member` — kiểm quyền trước, ORG-HR-04
+    fail closed, member khác org trả `MemberNotFound`.
+  - `memory_store.rt`: adapter trong bộ nhớ cùng bộ lọc role/search/page với
+    `modules/organization/tests/support/mod.rs`.
+  - `main.rt`: harness 6 nhóm, 68 câu lệnh assert, 839 dòng `.rt`; gồm 12 ca domain, các ca
+    use-case từ `tests/use_cases.rs` (paging, quyền kế thừa, member đã xoá, org inactive, role
+    LEGACY, get_member khác org, trang rỗng, lọc role/search) và ca biên.
 - Chạy kiểm chứng trong VM x86-64 Linux tạm (QEMU TCG) bằng prebuilt **không chính thức**
   [mikamika06/rattleup rattle-3237c1496](https://github.com/mikamika06/rattleup/releases/tag/rattle-3237c1496),
   build từ đúng commit upstream; archive `.tar.zst` có SHA-256
   `71fce15c5c67b74e81a5236d9e5d1a3018adb6ad7244cd82bafa6cd810b3d78f` đã khớp khi tải.
   Không tải binary này vào repo và không dùng nó trong production; đây chỉ là công cụ thử nghiệm.
 - Kết quả đo trong VM:
-  - `rattle-run --unproved` exit 0, in `organization-core: all Rattle assertions passed` (khoảng 10 giây).
-  - `rattle-run --proved` exit 0, in cùng dòng đó (khoảng 15 phút 31 giây, 25m32s user, 9m30s sys;
+  - `rattle-run --unproved` exit 0, in `organization-core: all Rattle assertions passed` (khoảng 21,7 giây).
+  - `rattle-run --proved` exit 0, in cùng dòng đó (khoảng 15 phút 51 giây, 31m54s user, 11m0s sys;
     đây là thời gian QEMU TCG, không phải benchmark native).
   - `--proved` là phán quyết bộ nhớ/an toàn của Rattle cho crate này; nó không phải chứng minh
     functional correctness của API và không thay contract test Rust.
@@ -63,8 +70,9 @@ bằng một bản chưa được chứng minh hay chưa kiểm thử parity.
 - Repo `AIKitLLC/aikit-studio-rust` được đưa public theo yêu cầu; code hiện ghi `UNLICENSED`
   (public đọc được, không phải giấy phép mã nguồn mở). Nếu muốn open-source thực sự, cần chọn
   giấy phép riêng.
-- `rattle/organization-core` là bằng chứng thử nghiệm: luật organization thuần đã chạy và qua
-  `--proved` bằng Rust dialect của Rattle. Nó không nối vào HTTP/Postgres/D1, không có auth,
+- `rattle/organization-core` là bằng chứng thử nghiệm: domain, sync helper và ba use case đọc
+  member (qua trait `OrgReadStore` + adapter trong bộ nhớ) đã chạy và qua `--proved` bằng Rust
+  dialect của Rattle. Nó không nối vào HTTP/Postgres/D1, không có auth thật hay adapter production,
   không phải bản viết lại của service.
 
 ## Còn thiếu để chuyển hẳn sang Rattle

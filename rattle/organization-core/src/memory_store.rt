@@ -1,0 +1,127 @@
+//! In-memory test adapter for `OrgReadStore`. Ported from
+//! `modules/organization/tests/support/mod.rs`; filters mirror the Rust adapter's tests.
+
+use crate::lineage::OrgNode;
+use crate::port::{ListMembersQuery, OrgReadStore, StoreError};
+use crate::role::MemberRole;
+use crate::views::{MemberView, UserView};
+
+#[derive(Default)]
+pub struct MemoryStore {
+    pub orgs: Vec<(OrgNode, String)>,
+    pub members: Vec<MemberView>,
+}
+
+impl MemoryStore {
+    pub fn org(&mut self, id: i64, parent: Option<i64>, path: &str) -> &mut Self {
+        self.orgs.push((
+            OrgNode {
+                id: id,
+                parent_id: parent,
+                status: "Active".to_string(),
+                is_deleted: 0,
+                kind: "TEAM".to_string(),
+            },
+            path.to_string(),
+        ));
+        self
+    }
+
+    pub fn member(&mut self, id: i64, org: i64, user: i64, role: &str) -> &mut Self {
+        self.members.push(MemberView {
+            id: id,
+            organization_id: org,
+            user_id: user,
+            role: role.to_string(),
+            is_root_owner: false,
+            joined_at: "2026-12-01T00:00:00.000Z".to_string(),
+            deleted_at: None,
+            created_at: "2026-12-01T00:00:00.000Z".to_string(),
+            updated_at: "2026-12-01T00:00:00.000Z".to_string(),
+            user: UserView {
+                id: user,
+                email: format!("u{}@example.test", user),
+                user_name: format!("User{}", user),
+            },
+        });
+        self
+    }
+}
+
+impl OrgReadStore for MemoryStore {
+    fn org_path(&self, org_id: i64) -> Result<Option<String>, StoreError> {
+        for entry in &self.orgs {
+            if entry.0.id == org_id {
+                return Ok(Some(entry.1.clone()));
+            }
+        }
+        Ok(None)
+    }
+
+    fn org_nodes(&self, ids: &[i64]) -> Result<Vec<OrgNode>, StoreError> {
+        let mut out = Vec::new();
+        for entry in &self.orgs {
+            if ids.contains(&entry.0.id) {
+                out.push(entry.0.clone());
+            }
+        }
+        Ok(out)
+    }
+
+    fn active_memberships(
+        &self,
+        org_ids: &[i64],
+        user_id: i64,
+    ) -> Result<Vec<(i64, MemberRole)>, StoreError> {
+        let mut out = Vec::new();
+        for m in &self.members {
+            if !org_ids.contains(&m.organization_id) || m.user_id != user_id || m.deleted_at.is_some() {
+                continue;
+            }
+            if let Some(role) = MemberRole::parse(&m.role) {
+                out.push((m.organization_id, role));
+            }
+        }
+        Ok(out)
+    }
+
+    fn list_members(&self, query: &ListMembersQuery) -> Result<(Vec<MemberView>, u64), StoreError> {
+        let mut matching = Vec::new();
+        for m in &self.members {
+            if m.organization_id != query.organization_id || m.deleted_at.is_some() {
+                continue;
+            }
+            if let Some(role) = query.role {
+                if m.role != role.as_str() {
+                    continue;
+                }
+            }
+            if let Some(search) = &query.search {
+                if !m.user.user_name.contains(search) && !m.user.email.contains(search) {
+                    continue;
+                }
+            }
+            matching.push(m.clone());
+        }
+        let total = matching.len() as u64;
+        let skip = if query.page == 0 { 0 } else { ((query.page - 1) * query.limit) as usize };
+        let mut data = Vec::new();
+        let mut i = 0;
+        while i < matching.len() {
+            if i >= skip && (data.len() as u64) < query.limit {
+                data.push(matching[i].clone());
+            }
+            i += 1;
+        }
+        Ok((data, total))
+    }
+
+    fn member_by_id(&self, member_id: i64) -> Result<Option<MemberView>, StoreError> {
+        for m in &self.members {
+            if m.id == member_id && m.deleted_at.is_none() {
+                return Ok(Some(m.clone()));
+            }
+        }
+        Ok(None)
+    }
+}

@@ -1,0 +1,36 @@
+//! What the organization use cases need from storage. Ported from
+//! `modules/organization/src/port/read_store.rs`, keeping the same synchronous test shape
+//! as the Rust in-memory adapter; production still uses the async Rust/SQL adapter.
+
+use crate::lineage::OrgNode;
+use crate::role::MemberRole;
+use crate::views::MemberView;
+
+/// A storage failure. The message is for logs only and never reaches the caller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreError(pub String);
+
+/// One page of a member list, already validated (`page >= 1`, `1 <= limit <= 100`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListMembersQuery {
+    pub organization_id: i64,
+    pub role: Option<MemberRole>,
+    /// Lower-cased before it reaches the store, as the old query service does.
+    pub search: Option<String>,
+    pub page: u64,
+    pub limit: u64,
+}
+
+/// Read access to organizations and members. This Rattle port is synchronous: the HTTP and
+/// Postgres adapters are outside the experiment.
+pub trait OrgReadStore {
+    fn org_path(&self, org_id: i64) -> Result<Option<String>, StoreError>;
+    fn org_nodes(&self, ids: &[i64]) -> Result<Vec<OrgNode>, StoreError>;
+    fn active_memberships(
+        &self,
+        org_ids: &[i64],
+        user_id: i64,
+    ) -> Result<Vec<(i64, MemberRole)>, StoreError>;
+    fn list_members(&self, query: &ListMembersQuery) -> Result<(Vec<MemberView>, u64), StoreError>;
+    fn member_by_id(&self, member_id: i64) -> Result<Option<MemberView>, StoreError>;
+}
