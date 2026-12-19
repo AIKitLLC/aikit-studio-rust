@@ -47,7 +47,7 @@ Bản chép chỉ mới bằng lúc nó bắt đầu đọc, nên ghi thời đi
 ## 5. Reconcile có chốt an toàn
 Đọc id của Postgres trước, rồi id của D1 (hàng chép sau ảnh chụp không thể bị đánh dấu nhầm; id không tái dùng). Dừng, không đánh dấu gì, nếu D1 trả 0 id trong khi Postgres có, hoặc quá 20% bảng sẽ bị đánh dấu mất (D1 đang restore trông như trống).
 
-## Chi phí trên prod (đo 2026-12-19, khoảng 9:10 sáng CST)
+## Chi phí trên prod (đo 2026-12-19, khoảng 8:55 sáng CST)
 WHY: mỗi lần kéo quét cả bảng (OrganizationMember không có index updatedAt, và julianday() không dùng index), nên chi phí rows read tỉ lệ với số dòng thật × số lần kéo.
 
 Số đo, chỉ đọc qua connector Cloudflare, `changes: 0`, D1 aikit_studio_prod:
@@ -76,3 +76,8 @@ WHY: số dòng và giá đã đo ở trên, chi phí thêm bằng 0, nên chỉ
 1. Đã xong: đếm số dòng D1 prod và tính chi phí (mục Chi phí trên prod).
 2. Ops/CTO deploy Worker organization-read-sync (đặt SYNC_HMAC_KEY bằng secret, database_id prod trong [env.aikit]).
 3. Tạo Postgres và chạy studio-api trên Laravel Cloud khi anh GO tài khoản (có chi phí), rồi đo lại p95 và RAM ở đó.
+
+Ước tính Laravel Cloud (giá từ bản lưu ngày 2026-10-28 của https://laravel.com/cloud/docs/pricing.md, chưa đọc được trang hôm nay vì laravel.com chặn trình duyệt của em):
+- Kéo 15 giây một lần nghĩa là Postgres không bao giờ ngủ (mỗi truy vấn đặt lại thời gian chờ scale-to-zero), nên tính đủ 672 giờ mỗi tháng.
+- Serverless Postgres 0,25 CU: 672 × $0,106 × 0,25 ≈ $17,81. App Flex 512MB luôn chạy: 672 × $0,00893 ≈ $6,00. Lưu trữ 0,5 GB ≈ $0,25.
+- Gói Starter $5 kèm $5 tín dụng. Tổng khoảng $24 mỗi tháng.
