@@ -1,0 +1,45 @@
+{
+  "_why": "Hand-kept inputs for tools/roadmap/gen.py: how each old module is rated for port order, and its wave. Ratings 0-5 are my judgment (suy luận), dated 2026-12-19. Change a rating here, rerun the tool, and the L2/L3 folders follow.",
+  "criteria": {
+    "D": {"name": "Module khác phụ thuộc vào nó", "weight": 30},
+    "P": {"name": "Khớp ưu tiên của anh (cache hit, dogfood, bảo mật)", "weight": 25},
+    "R": {"name": "Tỉ lệ đọc cao (đọc chuyển được ngay ở P1)", "weight": 15},
+    "S": {"name": "Nhỏ, ra bằng chứng nhanh", "weight": 15},
+    "K": {"name": "Rủi ro thấp (không giữ khoá, không trả tiền, không đăng nhập)", "weight": 15}
+  },
+  "no_http_ops": ["audit", "feedback", "shared", "studio-app-generator", "studio-customer"],
+  "connector_tags": ["mcp-gateway", "Cloudflare", "MCP Servers", "Slack Tools", "GitHub", "Telegram", "Google Drive", "Webhooks", "Slack", "Interactions", "Messaging", "Connectors", "HighLevel", "Integrations"],
+  "modules": {
+    "organization":           {"D": 5, "P": 4, "R": 3, "S": 2, "K": 4, "wave": "W1", "note": "W0 xong 2 đọc member ngày 19/12. W1 là phần đọc còn lại."},
+    "usage":                  {"D": 3, "P": 4, "R": 3, "S": 5, "K": 4, "wave": "W2"},
+    "system-workflow":        {"D": 3, "P": 4, "R": 3, "S": 5, "K": 4, "wave": "W2"},
+    "work-item":              {"D": 3, "P": 5, "R": 2, "S": 4, "K": 4, "wave": "W2"},
+    "agent-management":       {"D": 4, "P": 5, "R": 2, "S": 2, "K": 3, "wave": "W2"},
+    "project":                {"D": 4, "P": 4, "R": 2, "S": 2, "K": 4, "wave": "W2"},
+    "schedule-management":    {"D": 2, "P": 3, "R": 2, "S": 5, "K": 4, "wave": "W3"},
+    "model-gateway":          {"D": 4, "P": 5, "R": 2, "S": 5, "K": 1, "wave": "W3", "note": "Giữ khoá LLM: port sau cổng bảo mật."},
+    "user-settings":          {"D": 2, "P": 2, "R": 1, "S": 5, "K": 4, "wave": "W3"},
+    "onboarding":             {"D": 2, "P": 2, "R": 2, "S": 5, "K": 4, "wave": "W3"},
+    "templates":              {"D": 2, "P": 3, "R": 1, "S": 4, "K": 4, "wave": "W3"},
+    "fleet":                  {"D": 2, "P": 3, "R": 2, "S": 4, "K": 3, "wave": "W3"},
+    "knowledge":              {"D": 2, "P": 3, "R": 2, "S": 3, "K": 4, "wave": "W3"},
+    "ai-conversation-engine": {"D": 3, "P": 5, "R": 2, "S": 1, "K": 3, "wave": "W4", "note": "Nơi cache hit của prompt quan trọng nhất, nhưng lớn nhất nhì."},
+    "identity":               {"D": 5, "P": 4, "R": 1, "S": 5, "K": 1, "wave": "W4", "note": "Đăng nhập, passkey: chỉ port sau cổng bảo mật."},
+    "coding-mode":            {"D": 2, "P": 4, "R": 2, "S": 3, "K": 2, "wave": "W4"},
+    "billing":                {"D": 3, "P": 3, "R": 2, "S": 5, "K": 1, "wave": "W4", "note": "Tiền: port sau cổng bảo mật."},
+    "app-api-keys":           {"D": 2, "P": 2, "R": 2, "S": 5, "K": 1, "wave": "W4", "note": "Khoá API: port sau cổng bảo mật."},
+    "public-apps":            {"D": 2, "P": 3, "R": 2, "S": 1, "K": 3, "wave": "W5"},
+    "ops":                    {"D": 1, "P": 3, "R": 3, "S": 2, "K": 3, "wave": "W5"},
+    "admin":                  {"D": 1, "P": 2, "R": 1, "S": 2, "K": 2, "wave": "W5"},
+    "connectors":             {"D": 2, "P": 3, "R": 2, "S": 0, "K": 1, "wave": "W5", "note": "Không có file contract riêng; operation gán theo tag (suy luận)."}
+  },
+  "waves": {
+    "W0": {"name": "P1: 2 đọc member organization", "window": "19/12/2026 (xong)"},
+    "W1": {"name": "Organization: phần đọc còn lại", "window": "22/12/2026 đến 02/01/2027 (ước tính)"},
+    "W2": {"name": "Đọc của 5 module điểm cao", "window": "04/01 đến 22/01/2027 (ước tính)"},
+    "W3": {"name": "Đọc của 7 module nhỏ", "window": "25/01 đến 12/02/2027 (ước tính)"},
+    "W4": {"name": "Module cần cổng bảo mật", "window": "sau cổng bảo mật, chưa đặt ngày"},
+    "W5": {"name": "Module lớn và connector", "window": "sau W4, chưa đặt ngày"},
+    "P2": {"name": "Ghi: chuyển chủ dữ liệu sang Postgres từng module", "window": "cần anh GO lên cloud, chưa đặt ngày"}
+  }
+}

@@ -29,8 +29,10 @@ Old Worker (parity): in a lumilink-be checkout run `pnpm install`, `pnpm exec pr
 with `BACKEND=old BASE_URL=http://127.0.0.1:8787 JWT_SECRET=contract-test-secret
 WORKER_SERVICE_TOKEN=contract-test-worker-service-token`.
 
-Build `contract-tests` in its own target dir (`CARGO_TARGET_DIR=...`): built together with the app,
-Laravel's rustls feature leaks into reqwest and the load tool panics on start.
+Build `contract-tests` in its own cargo command (`cargo build -p contract-tests`), not together
+with the app: in one command, cargo unifies features, laravel-rust-client turns on reqwest's
+`rustls-no-provider`, and the load tool panics at start with "No rustls crypto provider". A shared
+target dir is fine. Upstream draft: docs/roadmap/L1-huong/oss-drafts.md.
 
 ## Copier (ADR-001, ADR-004)
 `workers/organization-read-sync` is a read-only Worker on the old D1 (signed requests).
@@ -39,7 +41,8 @@ Laravel's rustls feature leaks into reqwest and the load tool panics on start.
 `contract-tests/tools/diff_old_new.py` compares old and new answers on the same rows.
 
 ## Status vs target
-See docs/STATUS.md (Vietnamese): where each part stands now and what the target is.
+See docs/STATUS.md (Vietnamese) for where each part stands, and docs/roadmap/ for the checklist and
+timeline by level: L0 overview, L1 tracks, L2 modules, L3 operations.
 
 ## Not done yet
 Nothing runs outside a dev machine. On Dec 19 Tony chose to keep P1 private, with no cloud account,

@@ -1,14 +1,16 @@
 # Trạng thái hiện tại và target
 
-WHY: anh hỏi 19/12 "Có bảng nào về trạng thái hiện tại và target chưa". Bảng này gộp một chỗ: đã làm được gì, đích là gì, còn thiếu bao nhiêu. Số đo và số đếm lấy ngày 2026-12-19, khoảng 9:00 sáng CST. Cập nhật file này mỗi lần một lát cắt mới chạy trên bản mới.
+WHY: anh hỏi 19/12 "Có bảng nào về trạng thái hiện tại và target chưa". Bảng này gộp một chỗ: đã làm được gì, đích là gì, còn thiếu bao nhiêu. Số đo và số đếm lấy ngày 2026-12-19, khoảng 9:00 sáng CST. Cập nhật file này mỗi lần một lát cắt mới chạy trên bản mới. Checklist và timeline chi tiết theo cấp: docs/roadmap/.
+
+Sửa ngày 19/12, 9:28 sáng CST: bản đầu ghi 696 operation vì cộng trùng spec admin và internal; đếm theo cặp method và path thì là 597.
 
 Target gốc (lời anh ngày 1/12): "viết lại toàn bộ AI Kit Studio bằng Laravel rust nhé, optimize project tối da và cache hit".
 
 | Hạng mục | Hiện tại | Target | Còn thiếu |
 |---|---|---|---|
-| Phạm vi viết lại | 2 operation chạy trên bản mới (đọc list member, get member) | Toàn bộ AI Kit Studio: 696 operation (597 public, 94 admin, 5 internal, đếm từ openapi của lumilink-be 7732475) | 694 operation, khoảng 0,3% đã xong |
+| Phạm vi viết lại | 2 operation chạy trên bản mới (đọc list member, get member) | Toàn bộ AI Kit Studio: 597 operation khác nhau (237 đọc, 360 ghi), đếm từ openapi của lumilink-be 7732475. Spec admin và internal trùng với spec public | 595 operation, khoảng 0,3% đã xong |
 | Module organization | 2/69 operation trên bản mới. GET org vẫn ở bản cũ vì handler cũ còn ghi recent org. PUT role và DELETE member mới có spec và test | 69/69 operation | 67 operation. Việc ghi chờ cổng P2 (ADR-001) |
-| 25 module còn lại | Chưa bắt đầu (agent-management, connectors, coding-mode, work-item, billing, ...) | Mỗi module có contract test xanh cả hai bên rồi mới chuyển | Cả 25 module |
+| 21 nhóm module còn lại | Chưa bắt đầu (agent-management, connectors, coding-mode, work-item, billing, ...). 5 module khác không có operation HTTP | Mỗi module có contract test xanh cả hai bên rồi mới chuyển | Cả 21 nhóm, thứ tự ở docs/roadmap/L2-module |
 | Dữ liệu | D1 là nơi ghi duy nhất. Postgres là bản chép chỉ đọc, bộ chép chạy và kiểm trên máy | P2: Postgres làm chủ sau cổng đo được, thu quyền deny-first | Cổng P2, deny-first, chuyển các handler ghi |
 | Giống bản cũ | 14/14 ca test xanh trên cả bản cũ và bản mới, 3 lần. 372/372 câu trả lời giống hệt trên 62 org | Mọi operation chuyển sang đều có contract test xanh cả hai bên | Viết test cho từng operation mới |
 | Hiệu năng (Postgres trên máy) | p95 1,73 ms ở 50 req/s, 1,10 ms ở 200 req/s. RAM 22,6 MB lúc rảnh, 24,7 MB ở 50 req/s | Cổng P0 trong kế hoạch: p95 dưới 100 ms trên máy. Tham khảo: Laravel tự đo RAM 16 MB | Đạt cổng trên máy. Chưa có số trên cloud |
