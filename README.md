@@ -38,6 +38,9 @@ Laravel's rustls feature leaks into reqwest and the load tool panics on start.
 `apps/studio-api` (they read its `.env`: ORG_SYNC_URL, ORG_SYNC_HMAC_KEY).
 `contract-tests/tools/diff_old_new.py` compares old and new answers on the same rows.
 
+## Status vs target
+See docs/STATUS.md (Vietnamese): where each part stands now and what the target is.
+
 ## Not done yet
 Deploy: the sync Worker on Cloudflare (Ops/CTO), the app and Postgres on Laravel Cloud (needs an
 account). Production row counts for the D1 read cost (ADR-004). See docs/p1-measurements.md.
