@@ -1,0 +1,6 @@
+repo: AIKitLLC/lumilink-be
+commit: 773247569df72348b4557b74b604a99237cc2dc3 (2026-12-19T11:39:46Z, read 2026-12-19 11:45 UTC)
+path: src/modules/organization/contracts/organization.openapi.json
+sha256: b861cf91ab300a9ee6da8f5c9d294dc093726e0a06b69192211b86d13a15af18
+why: parity is checked against the spec the old Worker publishes, copied as is. Never edit
+     the copy; re-vendor it and add a CHANGELOG line when upstream changes.

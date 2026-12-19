@@ -1,0 +1,27 @@
+[package]
+name = "studio-api"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "AI Kit Studio API on Laravel for Rust. P1: organization member reads."
+
+# Laravel and its tests import the application as `app`.
+[lib]
+name = "app"
+
+[dependencies]
+organization = { path = "../../modules/organization" }
+laravel-rust = { workspace = true, features = ["database-postgres"] }
+# Laravel handlers are Axum handlers; we read raw headers and the raw query to copy the old
+# backend's parsing exactly (zod coercion, Bearer then cookie). Unifies with Laravel's axum 0.8.
+axum = "0.8"
+form_urlencoded = "1"
+jsonwebtoken = { workspace = true, features = ["rust_crypto"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+jsonwebtoken = { workspace = true, features = ["rust_crypto"] }

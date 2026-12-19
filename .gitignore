@@ -1,0 +1,5 @@
+/target
+**/target
+.env
+.env.testing
+apps/studio-api/storage/

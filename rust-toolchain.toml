@@ -1,0 +1,5 @@
+# WHY: laravel-rust 0.4.0 needs Rust >= 1.99. Pin the toolchain that built and tested this repo
+# so a local build and a later build use the same compiler.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]

@@ -1,0 +1,15 @@
+[package]
+name = "organization"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "AI Kit Studio organization domain: roles, org lineage, member reads. No web framework."
+
+[dependencies]
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

@@ -1,0 +1,20 @@
+# P1 measurements
+
+WHY this file: the P1 targets were set before any code; each line here says what was measured,
+where, and how, so a later run can repeat it and compare.
+
+Measured 2026-12-19 on the work machine (4 cores, 15 GB RAM, Postgres 16.15 on the same host).
+NOT Laravel Cloud: network to Postgres is local, so latency here is a floor, not the real number.
+
+| Target (v1.1) | Result | How |
+|---|---|---|
+| Cold build <= 6 min | 141 s, release, empty target dir | `cargo build --release -p studio-api` |
+| RSS <= 32 MB idle | 22.6 MB | /proc/<pid>/status VmRSS after start + 5 requests |
+| RSS <= 64 MB at 50 RPS | 24.7 MB (VmHWM) | same, after the 50 RPS run |
+| p95 <= 80 ms (reads) | 1.73 ms at 50 RPS, 1.10 ms at 200 RPS, 0 errors | `contract-tests/src/bin/load.rs`, list of 20 members, 30 s / 15 s |
+| <= 5 compile-fix loops | 4 (2 in the app, 2 in test tools) | counted by hand |
+| Contract tests 100% parity on both backends | new: 13/13, three runs; old: not run yet | `cargo test -p contract-tests --test ct_members` |
+| App cache hit >= 70% | not built (ADR-003 #5) | - |
+| Copy lag p99 < 60 s, reconcile diff = 0 | copier not built yet | - |
+
+Binary: 39 MB release, not stripped.

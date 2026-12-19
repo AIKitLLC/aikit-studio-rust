@@ -1,0 +1,28 @@
+# WHY a workspace: the organization domain must not depend on the web framework.
+# Laravel for Rust is pre-1.0 (0.2, 0.3, 0.4 each broke its API in Dec 2026), so only
+# apps/studio-api touches it; modules/organization stays plain Rust and survives upgrades.
+[workspace]
+resolver = "3"
+members = ["modules/organization", "apps/studio-api", "contract-tests"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.99"
+publish = false
+license = "UNLICENSED"
+
+[workspace.dependencies]
+# Exact pins: versions read on crates.io 2026-12-19 11:40 UTC. Bump on purpose, never by accident.
+laravel-rust = { version = "=0.4.0", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "=1.0.157"
+thiserror = "2"
+tokio = { version = "=1.54.2", features = ["macros", "rt-multi-thread", "time"] }
+jsonwebtoken = { version = "=12.0.0" }
+reqwest = { version = "=0.13.5", default-features = false, features = ["json"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

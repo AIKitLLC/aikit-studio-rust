@@ -1,0 +1,32 @@
+# aikit-studio-rust
+
+## WHY
+AI Kit Studio is being rewritten on Laravel for Rust, one module at a time (strangler pattern):
+the old Hono Worker keeps serving everything until a module here proves, with black-box contract
+tests, that it answers the same. Organization goes first because every other module keys on orgId.
+
+## What is here (P1, organization member reads)
+- `modules/organization`: the rules, no web framework (roles, org lineage, ORG-HR-04 404s).
+- `apps/studio-api`: Laravel for Rust 0.4.0 app: `GET /api/v1/organizations/{orgId}/members` and
+  `.../members/{memberId}` on a Postgres read model.
+- `contract-tests`: the same cases for the old Worker (`BACKEND=old`) and this app (`BACKEND=new`),
+  plus `load`, a fixed-rate load tool.
+- `docs/`: ADR-001 (data in P1), ADR-003 (build choices), the vendored old spec, operations.json,
+  measurements.
+
+## Run locally (no CI, by rule for AI Kit LLC repos)
+```bash
+cp apps/studio-api/.env.example apps/studio-api/.env   # fill APP_KEY and a local JWT_SECRET
+createdb -h 127.0.0.1 -U postgres studio_api
+cargo run -p studio-api -- migrate
+cargo run -p studio-api                                 # serves http://127.0.0.1:8000
+cargo test -p organization -p studio-api                # rules and parsing
+BACKEND=new BASE_URL=http://127.0.0.1:8000 DATABASE_URL=postgres://postgres@127.0.0.1/studio_api \
+  JWT_SECRET=<same as .env> cargo test -p contract-tests --test ct_members
+```
+Build `contract-tests` in its own target dir (`CARGO_TARGET_DIR=...`): built together with the app,
+Laravel's rustls feature leaks into reqwest and the load tool panics on start.
+
+## Not done yet
+Copier D1 -> Postgres (watermark pull via a Worker, nightly reconcile), the old-Worker run of the
+contract suite, deploy to Laravel Cloud. See docs/p1-measurements.md.

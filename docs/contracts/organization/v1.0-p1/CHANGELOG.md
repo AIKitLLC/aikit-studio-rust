@@ -1,0 +1,17 @@
+# Contract changelog: organization v1.0-p1
+
+Each line: what changed, then why.
+
+- 2026-12-19: Vendored the spec at lumilink-be 7732475. WHY: v1.1 was drafted on e66c926 (Dec 1);
+  the member paths changed since (ORG-HR-04, ORG-HR-06).
+- 2026-12-19: Member list envelope is `{data:{data,total,page,limit,totalPages}}`, not the flat page
+  v1.1 wrote. WHY: the old handler returns `c.json({ data: result })` and the spec says the same.
+- 2026-12-19: Caller with no role in the org gets 404 ORG_NOT_FOUND (was 403 in v1.1). WHY: ORG-HR-04
+  (#7482, #8771) is now in ListOrganizationMembers and GetMemberById. v1.1's "target" CT-02 is parity now.
+- 2026-12-19: Access is the effective role: direct role, or OWNER/ADMIN inherited from an Active,
+  not deleted ancestor; inactive or SYSTEM orgs cut the chain. WHY: getEffectiveRoleInOrganization.
+- 2026-12-19: Member body keeps isActive, deletedAt, createdAt, updatedAt. WHY: the old route sends
+  them (no response stripping); a client may read them. v1.1 said to drop isActive.
+- 2026-12-19: getOrganization stays `old`. WHY: its handler writes recent-org preferences (ADR-003 #3).
+- 2026-12-19: Read model copies User(id, email, userName). WHY: the member list returns them
+  (ADR-003 #4). Adds user email (PII) to the Postgres copy: security review before prod.

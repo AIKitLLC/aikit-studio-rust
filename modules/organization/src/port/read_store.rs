@@ -1,0 +1,55 @@
+use crate::domain::lineage::OrgNode;
+use crate::domain::role::MemberRole;
+use crate::domain::views::MemberView;
+
+/// A storage failure. The message is for logs only and never reaches the caller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoreError(pub String);
+
+/// One page of a member list, already validated (`page >= 1`, `1 <= limit <= 100`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListMembersQuery {
+    pub organization_id: i64,
+    pub role: Option<MemberRole>,
+    /// Lower-cased before it reaches the store, as the old query service does.
+    pub search: Option<String>,
+    pub page: u64,
+    pub limit: u64,
+}
+
+/// Read access to organizations and members.
+///
+/// WHY generic and not `dyn`: async fns in traits are not object safe; the HTTP adapter
+/// knows its one store at compile time, so static dispatch costs nothing.
+pub trait OrgReadStore {
+    /// The `path` of one org, if the row exists (deleted or not).
+    fn org_path(
+        &self,
+        org_id: i64,
+    ) -> impl Future<Output = Result<Option<String>, StoreError>> + Send;
+
+    /// The walk columns of these orgs. Missing ids are left out.
+    fn org_nodes(
+        &self,
+        ids: &[i64],
+    ) -> impl Future<Output = Result<Vec<OrgNode>, StoreError>> + Send;
+
+    /// The user's not deleted memberships with a valid role in these orgs.
+    fn active_memberships(
+        &self,
+        org_ids: &[i64],
+        user_id: i64,
+    ) -> impl Future<Output = Result<Vec<(i64, MemberRole)>, StoreError>> + Send;
+
+    /// Not deleted members of one org, oldest first, with the total that matches the filters.
+    fn list_members(
+        &self,
+        query: &ListMembersQuery,
+    ) -> impl Future<Output = Result<(Vec<MemberView>, u64), StoreError>> + Send;
+
+    /// One member by id, not deleted, in any org.
+    fn member_by_id(
+        &self,
+        member_id: i64,
+    ) -> impl Future<Output = Result<Option<MemberView>, StoreError>> + Send;
+}
