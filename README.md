@@ -1,11 +1,13 @@
 # aikit-studio-rust
 
-> **Public research snapshot, 2026-12-19.** The repo is public as requested. The production P1 service is
-> still the Rust-on-Laravel implementation described below; it has not been deployed. A small, separately
-> built Rattle experiment lives in [`rattle/organization-core`](rattle/organization-core/README.md).
-> Upstream Rattle is a research preview and is not a production replacement: read
-> [`docs/adr/ADR-005-rattle.md`](docs/adr/ADR-005-rattle.md) before using it. Code is `UNLICENSED`
-> (all rights reserved); being publicly readable is not an open-source licence.
+> **Public profile, updated 2026-12-20.** The repo is public as requested. The deployed-path P1 service
+> is still the Rust-on-Laravel implementation described below; it has not been deployed. A Rattle
+> product slice now lives in [`rattle/organization-core`](rattle/organization-core/README.md): `--serve`
+> runs an experimental HTTP server with JWT HS256, exact P1 JSON wire and a TSV snapshot adapter.
+> Upstream Rattle is still a research preview, not security audited; read
+> [`docs/adr/ADR-006-rattle-product.md`](docs/adr/ADR-006-rattle-product.md) and
+> [`ADR-005`](docs/adr/ADR-005-rattle.md) before using it. Code is `UNLICENSED` (all rights reserved);
+> being publicly readable is not an open-source licence.
 
 ## WHY
 AI Kit Studio is being rewritten on Laravel for Rust, one module at a time (strangler pattern):
@@ -18,8 +20,9 @@ tests, that it answers the same. Organization goes first because every other mod
   `.../members/{memberId}` on a Postgres read model.
 - `contract-tests`: the same cases for the old Worker (`BACKEND=old`) and this app (`BACKEND=new`),
   plus `load`, a fixed-rate load tool.
-- `rattle/organization-core`: research-only Rattle port of the pure role, lineage, error, page and
-  sync-helper rules. It does not replace the app and is not wired to HTTP, Postgres or D1.
+- `rattle/organization-core`: Rattle port of the domain, use cases, sync flow, input/query parsing
+  and JSON wire. `--serve` is an experimental P1 HTTP product slice using a TSV snapshot; it does
+  not replace the deployed-path Rust app and is not wired to Postgres or D1 yet.
 - `docs/`: ADR-001 (data in P1), ADR-003 (build choices), the vendored old spec, operations.json,
   measurements.
 

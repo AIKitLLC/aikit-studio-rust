@@ -1,0 +1,9 @@
+# Synthetic snapshot for local product testing. Replace with your own data.
+# ORG: id, parentId or -, path, status, isDeleted, kind
+# MEMBER: id, orgId, userId, role, isRootOwner 0/1, joinedAt, deletedAt or -, createdAt, updatedAt, email, userName
+ORG	1	-	/1	Active	0	TEAM
+ORG	2	1	/1/2	Active	0	TEAM
+MEMBER	10	1	100	OWNER	1	2026-12-01T00:00:00.000Z	-	2026-12-01T00:00:00.000Z	2026-12-01T00:00:00.000Z	owner@example.test	Owner
+MEMBER	20	2	200	VIEWER	0	2026-12-01T00:00:00.000Z	-	2026-12-01T00:00:00.000Z	2026-12-01T00:00:00.000Z	viewer@example.test	Viewer
+MEMBER	21	2	201	MEMBER	0	2026-12-01T00:00:00.000Z	-	2026-12-01T00:00:00.000Z	2026-12-01T00:00:00.000Z	member@example.test	Member
+MEMBER	22	2	202	LEGACY	0	2026-12-01T00:00:00.000Z	-	2026-12-01T00:00:00.000Z	2026-12-01T00:00:00.000Z	legacy@example.test	Legacy

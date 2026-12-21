@@ -1,0 +1,79 @@
+//! TCP server entry point for the Rattle P1 product.
+
+use crate::http_message::{json_response, parse_request_head, response_bytes};
+use crate::service::{AppState, handle_request, now_ms};
+use crate::snapshot::load_snapshot;
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::Arc;
+use std::thread;
+
+fn handle_connection(mut stream: TcpStream, state: Arc<AppState>) {
+    let mut buffer = [0u8; 8192];
+    let count = match stream.read(&mut buffer) {
+        Ok(n) => n,
+        Err(_) => return,
+    };
+    if count == 0 {
+        return;
+    }
+    let response = match std::str::from_utf8(&buffer[..count]) {
+        Ok(text) => match parse_request_head(text) {
+            Some(request) => handle_request(&request, &state),
+            None => json_response(400, "{\"error\":\"Bad Request\"}".to_string()),
+        },
+        Err(_) => json_response(400, "{\"error\":\"Bad Request\"}".to_string()),
+    };
+    let out = response_bytes(&response);
+    let _ = stream.write_all(&out);
+    let _ = stream.flush();
+}
+
+pub fn run_server(state: AppState, listen_addr: &str) -> Result<(), String> {
+    let listener = match TcpListener::bind(listen_addr) {
+        Ok(listener) => listener,
+        Err(_) => return Err(format!("cannot bind {}", listen_addr)),
+    };
+    let shared = Arc::new(state);
+    loop {
+        match listener.accept() {
+            Ok((stream, _peer)) => {
+                let state_for_thread = Arc::clone(&shared);
+                let _handle = thread::spawn(move || {
+                    handle_connection(stream, state_for_thread);
+                });
+            }
+            Err(_) => continue,
+        }
+    }
+}
+
+pub fn serve_from_env() -> Result<(), String> {
+    let secret = match std::env::var("JWT_SECRET") {
+        Ok(value) if !value.is_empty() => value,
+        _ => return Err("JWT_SECRET is required".to_string()),
+    };
+    let snapshot_path = match std::env::var("RATTLE_SNAPSHOT") {
+        Ok(value) if !value.is_empty() => value,
+        _ => return Err("RATTLE_SNAPSHOT is required".to_string()),
+    };
+    let store = load_snapshot(&snapshot_path)?;
+    let listen_addr = match std::env::var("LISTEN_ADDR") {
+        Ok(value) if !value.is_empty() => value,
+        _ => "127.0.0.1:8000".to_string(),
+    };
+    let max_lag_seconds: i64 = match std::env::var("ORG_READ_MAX_LAG_SECONDS") {
+        Ok(value) => match value.parse::<i64>() {
+            Ok(seconds) => seconds,
+            Err(_) => 60,
+        },
+        Err(_) => 60,
+    };
+    let state = AppState {
+        jwt_secret: secret.as_bytes().to_vec(),
+        store: store,
+        last_pull_done_ms: now_ms(),
+        max_lag_ms: max_lag_seconds.saturating_mul(1000),
+    };
+    run_server(state, &listen_addr)
+}

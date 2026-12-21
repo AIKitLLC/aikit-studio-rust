@@ -1,0 +1,106 @@
+//! Minimal HTTP/1.1 request parser and response writer for the Rattle P1 product.
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpRequest {
+    pub method: String,
+    pub path: String,
+    pub query: Option<String>,
+    pub headers: Vec<(String, String)>,
+}
+
+impl HttpRequest {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        let mut i = 0;
+        while i < self.headers.len() {
+            if self.headers[i].0 == name {
+                return Some(self.headers[i].1.as_str());
+            }
+            i += 1;
+        }
+        None
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpResponse {
+    pub status: u16,
+    pub body: String,
+}
+
+pub fn json_response(status: u16, body: String) -> HttpResponse {
+    HttpResponse { status: status, body: body }
+}
+
+pub fn reason(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        500 => "Internal Server Error",
+        503 => "Service Unavailable",
+        _ => "Unknown",
+    }
+}
+
+/// Parse the request head (request line + headers). Bodies are unused: P1 routes are GET-only.
+pub fn parse_request_head(head: &str) -> Option<HttpRequest> {
+    let lines: Vec<&str> = head.lines().collect();
+    if lines.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = lines[0].split_whitespace().collect();
+    if parts.len() < 3 || !parts[2].starts_with("HTTP/") {
+        return None;
+    }
+    let target = parts[1];
+    let (path, query) = match target.split_once('?') {
+        Some((path, query)) => (path.to_string(), Some(query.to_string())),
+        None => (target.to_string(), None),
+    };
+    if !path.starts_with('/') {
+        return None;
+    }
+    let mut headers = Vec::new();
+    let mut i = 1;
+    while i < lines.len() {
+        let line = lines[i];
+        if line.is_empty() {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':') {
+            headers.push((name.trim().to_ascii_lowercase(), value.trim().to_string()));
+        }
+        i += 1;
+    }
+    Some(HttpRequest {
+        method: parts[0].to_string(),
+        path: path,
+        query: query,
+        headers: headers,
+    })
+}
+
+pub fn response_bytes(response: &HttpResponse) -> Vec<u8> {
+    let body_len = response.body.as_bytes().len();
+    let text = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{}",
+        response.status, reason(response.status), body_len, response.body
+    );
+    text.into_bytes()
+}
+
+/// Parse `/api/v1/organizations/{orgId}/members[/{memberId}]`.
+/// Returns `(org_raw, Option<member_raw>)` or None when the shape is not a P1 route.
+pub fn member_route(path: &str) -> Option<(String, Option<String>)> {
+    let rest = path.strip_prefix("/api/v1/organizations/")?;
+    let parts: Vec<&str> = rest.split('/').collect();
+    if parts.len() == 2 && parts[1] == "members" && !parts[0].is_empty() {
+        return Some((parts[0].to_string(), None));
+    }
+    if parts.len() == 3 && parts[1] == "members" && !parts[0].is_empty() && !parts[2].is_empty() {
+        return Some((parts[0].to_string(), Some(parts[2].to_string())));
+    }
+    None
+}

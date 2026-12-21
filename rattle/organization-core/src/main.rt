@@ -4,21 +4,34 @@
 #![dialect(Rust)]
 
 mod app;
+mod auth;
+mod base64url;
+mod crypto;
 mod errors;
 mod http_input;
+mod http_message;
 mod lineage;
 mod memory_store;
 mod port;
 mod query;
 mod role;
+mod server;
+mod service;
+mod snapshot;
 mod sync;
 mod sync_flow;
 mod sync_memory;
 mod views;
+mod wire;
 
 use crate::app::{effective_role_in, get_member, list_members};
+use crate::auth::{AuthFailure, SessionUser, authenticate};
+use crate::crypto::{bytes_to_hex, hmac_sha256, sha256};
 use crate::errors::{ReadError, WireError};
 use crate::http_input::{js_number, path_id, positive_int};
+use crate::http_message::{parse_request_head, response_bytes};
+use crate::service::{AppState, handle_request, now_ms};
+use crate::snapshot::parse_snapshot;
 use crate::lineage::{OrgNode, effective_role, ids_to_load, path_ids, walk, LineageOptions};
 use crate::memory_store::MemoryStore;
 use crate::port::ListMembersQuery;
@@ -27,7 +40,9 @@ use crate::role::MemberRole::{self, Admin, Member, Owner, Viewer};
 use crate::sync::{ChangeTable, MAX_COPY_LAG_MS, MIN_LOOKBACK_MS, MemberRow, OrgRow, UserRow, Watermark, is_fresh, start_from};
 use crate::sync_flow::{pull_once, reconcile_once};
 use crate::sync_memory::{MemorySink, MemorySource};
-use crate::views::total_pages;
+use crate::http_input::Issue;
+use crate::views::{MemberPage, MemberView, UserView, total_pages};
+use crate::wire::{member_json, page_envelope_json, page_json, read_error_response, validation_response};
 
 fn node(id: i64, parent: Option<i64>) -> OrgNode {
     OrgNode {
@@ -464,7 +479,192 @@ fn query_parser_tests() {
     }
 }
 
+fn wire_tests() {
+    let member = MemberView {
+        id: 10, organization_id: 1, user_id: 100, role: "OWNER".to_string(), is_root_owner: true,
+        joined_at: "2026-12-01T00:00:00.000Z".to_string(), deleted_at: None,
+        created_at: "2026-12-01T00:00:00.000Z".to_string(), updated_at: "2026-12-01T00:00:00.000Z".to_string(),
+        user: UserView { id: 100, email: "u100@example.test".to_string(), user_name: "User100".to_string() },
+    };
+    assert!(member_json(&member) == "{\"id\":10,\"organizationId\":1,\"userId\":100,\"role\":\"OWNER\",\"isRootOwner\":true,\"joinedAt\":\"2026-12-01T00:00:00.000Z\",\"isActive\":true,\"deletedAt\":null,\"createdAt\":\"2026-12-01T00:00:00.000Z\",\"updatedAt\":\"2026-12-01T00:00:00.000Z\",\"user\":{\"id\":100,\"email\":\"u100@example.test\",\"userName\":\"User100\"}}");
+    let page = MemberPage { data: vec![member.clone()], total: 1, page: 1, limit: 20, total_pages: 1 };
+    assert!(page_json(&page) == "{\"data\":[{\"id\":10,\"organizationId\":1,\"userId\":100,\"role\":\"OWNER\",\"isRootOwner\":true,\"joinedAt\":\"2026-12-01T00:00:00.000Z\",\"isActive\":true,\"deletedAt\":null,\"createdAt\":\"2026-12-01T00:00:00.000Z\",\"updatedAt\":\"2026-12-01T00:00:00.000Z\",\"user\":{\"id\":100,\"email\":\"u100@example.test\",\"userName\":\"User100\"}}],\"total\":1,\"page\":1,\"limit\":20,\"totalPages\":1}");
+    assert!(page_envelope_json(&page) == "{\"data\":{\"data\":[{\"id\":10,\"organizationId\":1,\"userId\":100,\"role\":\"OWNER\",\"isRootOwner\":true,\"joinedAt\":\"2026-12-01T00:00:00.000Z\",\"isActive\":true,\"deletedAt\":null,\"createdAt\":\"2026-12-01T00:00:00.000Z\",\"updatedAt\":\"2026-12-01T00:00:00.000Z\",\"user\":{\"id\":100,\"email\":\"u100@example.test\",\"userName\":\"User100\"}}],\"total\":1,\"page\":1,\"limit\":20,\"totalPages\":1}}");
+    let (status, body) = read_error_response(&ReadError::OrganizationNotFound(1));
+    assert!(status == 404 && body == "{\"success\":false,\"message\":\"Organization not found\",\"code\":\"ORG_NOT_FOUND\"}");
+    let (status, body) = read_error_response(&ReadError::MemberNotFound);
+    assert!(status == 404 && body == "{\"success\":false,\"message\":\"Member not found in this organization\",\"code\":\"MEMBER_NOT_FOUND\"}");
+    let (status, body) = read_error_response(&ReadError::Store("db down".to_string()));
+    assert!(status == 500 && body == "{\"success\":false,\"message\":\"Internal server error\"}");
+    let issues = vec![Issue { path: "role", message: "Invalid enum value" }];
+    let (status, body) = validation_response(&issues);
+    assert!(status == 400 && body == "{\"success\":false,\"error\":{\"issues\":[{\"code\":\"invalid_type\",\"path\":[\"role\"],\"message\":\"Invalid enum value\"}],\"name\":\"ZodError\"}}");
+    let mut deleted = member.clone();
+    deleted.deleted_at = Some("2026-12-02T00:00:00.000Z".to_string());
+    deleted.user.user_name = "A\"B\\C".to_string();
+    let json = member_json(&deleted);
+    assert!(json.contains("\"isActive\":false"));
+    assert!(json.contains("\"deletedAt\":\"2026-12-02T00:00:00.000Z\""));
+    assert!(json.contains("A\\\"B\\\\C"));
+}
+
+fn crypto_auth_tests() {
+    assert!(bytes_to_hex(&sha256(b"")) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    assert!(bytes_to_hex(&sha256(b"abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assert!(bytes_to_hex(&sha256(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")) == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+    assert!(bytes_to_hex(&hmac_sha256(b"key", b"The quick brown fox jumps over the lazy dog")) == "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8");
+    assert!(base64url::decode("SGVsbG8").unwrap() == b"Hello".to_vec());
+    assert!(base64url::decode("AQID").unwrap() == vec![1, 2, 3]);
+    let secret: &[u8] = b"contract-test-secret";
+    let valid = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjEsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.rZkdv7HZMO94ZTmUmMS9S4Fxu_lcpsQBQKQP5Bqod74";
+    let str_uid = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiIxMjMiLCJleHAiOjQxMDI0NDQ4MDB9.3U8pOSdV9uTlJdPVjGsQysmccoCHlqP20fbUaOdHkog";
+    let fractional = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjEuNSwiZXhwIjo0MTAyNDQ0ODAwfQ.Mkr6QYTjQPlQ22hyubgbTWMN3cqoFePS4yd4GcSjB84";
+    let aud = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjEsImF1ZCI6IngiLCJleHAiOjQxMDI0NDQ4MDB9.kuXTgDRAx0Lseq-X5bS5b9fUcb3a48L-Ia_D40S7BA4";
+    let expired = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjEsImV4cCI6MX0.sxIxzjnSSzAlTQcuRuywEyCd-YBk7Q4EgvsqZ4-RQdQ";
+    let not_before = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjEsIm5iZiI6NDEwMjQ0NDgwMH0.8gLlD3wdOU2Ux_6QgRXbU_zQs36VNTQVXqLC6UZFCgE";
+    let bad_uid = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOiJhYmMiLCJleHAiOjQxMDI0NDQ4MDB9.ohP3zh5-8hwqXO4TrZYS51oc7poBzrV_bz9LfQT2bwI";
+    let zero = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjAsImV4cCI6NDEwMjQ0NDgwMH0.kzEKrx4aearqQ0R8xpWK4bT8_l-eAyVJFFuIGJkiyIY";
+    let wrong_key = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjEsImV4cCI6NDEwMjQ0NDgwMH0.3wdaFh_-9r5IctQM_4JqJBQo8JT2i_oC_eUfV-kvC4I";
+    let good = vec![("authorization".to_string(), format!("Bearer {}", valid))];
+    assert!(authenticate(&good, secret) == Ok(SessionUser { user_id: Some(1) }));
+    let none: Vec<(String, String)> = Vec::new();
+    assert!(authenticate(&none, secret) == Err(AuthFailure::NoToken));
+    let bad = vec![("authorization".to_string(), "Bearer not-a-jwt".to_string())];
+    assert!(authenticate(&bad, secret) == Err(AuthFailure::InvalidToken));
+    let with_aud = vec![("authorization".to_string(), format!("Bearer {}", aud))];
+    assert!(authenticate(&with_aud, secret) == Err(AuthFailure::InvalidToken));
+    let exp = vec![("authorization".to_string(), format!("Bearer {}", expired))];
+    assert!(authenticate(&exp, secret) == Err(AuthFailure::InvalidToken));
+    let nbf = vec![("authorization".to_string(), format!("Bearer {}", not_before))];
+    assert!(authenticate(&nbf, secret) == Err(AuthFailure::InvalidToken));
+    let wrong = vec![("authorization".to_string(), format!("Bearer {}", wrong_key))];
+    assert!(authenticate(&wrong, secret) == Err(AuthFailure::InvalidToken));
+    let bad_id = vec![("authorization".to_string(), format!("Bearer {}", bad_uid))];
+    assert!(authenticate(&bad_id, secret) == Err(AuthFailure::BadUserId));
+    let zero_id = vec![("authorization".to_string(), format!("Bearer {}", zero))];
+    assert!(authenticate(&zero_id, secret) == Err(AuthFailure::BadUserId));
+    let string_id = vec![("authorization".to_string(), format!("Bearer {}", str_uid))];
+    assert!(authenticate(&string_id, secret) == Ok(SessionUser { user_id: Some(123) }));
+    let frac = vec![("authorization".to_string(), format!("Bearer {}", fractional))];
+    assert!(authenticate(&frac, secret) == Ok(SessionUser { user_id: None }));
+    let cookie = vec![("cookie".to_string(), format!("other=x; studio_session={}", valid))];
+    assert!(authenticate(&cookie, secret) == Ok(SessionUser { user_id: Some(1) }));
+    let secure_cookie = vec![
+        ("x-forwarded-proto".to_string(), "https".to_string()),
+        ("cookie".to_string(), format!("__Host-studio_session={}", valid)),
+    ];
+    assert!(authenticate(&secure_cookie, secret) == Ok(SessionUser { user_id: Some(1) }));
+    let local_secure_name = vec![("cookie".to_string(), format!("__Host-studio_session={}", valid))];
+    assert!(authenticate(&local_secure_name, secret) == Err(AuthFailure::NoToken));
+    let bearer_wins = vec![
+        ("authorization".to_string(), "Bearer bad".to_string()),
+        ("cookie".to_string(), format!("studio_session={}", valid)),
+    ];
+    assert!(authenticate(&bearer_wins, secret) == Err(AuthFailure::InvalidToken));
+}
+
+fn product_service_tests() {
+    let snapshot = "ORG\t1\t-\t/1\tActive\t0\tTEAM\nORG\t2\t1\t/1/2\tActive\t0\tTEAM\nMEMBER\t10\t1\t100\tOWNER\t1\t2026-12-01T00:00:00.000Z\t-\t2026-12-01T00:00:00.000Z\t2026-12-01T00:00:00.000Z\towner@example.test\tOwner\nMEMBER\t20\t2\t200\tVIEWER\t0\t2026-12-01T00:00:00.000Z\t-\t2026-12-01T00:00:00.000Z\t2026-12-01T00:00:00.000Z\tviewer@example.test\tViewer\nMEMBER\t21\t2\t201\tMEMBER\t0\t2026-12-01T00:00:00.000Z\t-\t2026-12-01T00:00:00.000Z\t2026-12-01T00:00:00.000Z\tmember@example.test\tMember\nMEMBER\t22\t2\t202\tLEGACY\t0\t2026-12-01T00:00:00.000Z\t-\t2026-12-01T00:00:00.000Z\t2026-12-01T00:00:00.000Z\tlegacy@example.test\tLegacy\n";
+    let store = parse_snapshot(snapshot).unwrap();
+    assert!(store.orgs.len() == 2 && store.members.len() == 4);
+    let state = AppState {
+        jwt_secret: b"contract-test-secret".to_vec(),
+        store: store,
+        last_pull_done_ms: now_ms(),
+        max_lag_ms: 60_000,
+    };
+    let user100 = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjEwMCwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.fjuU6e42KaxPmZokT-pTtqS6lvtRtJUa2WrLB6H_irY";
+    let user200 = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjIwMCwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.Gvp6YLCtMrREgJled_rbul7S5_blOCD_FfuJZq_otac";
+    let user999 = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJ1c2VySWQiOjk5OSwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.iMRhlNYCgoqavNHY2i9I9WQhN4eWEf5Lijjy6gqHaBY";
+
+    let up = parse_request_head("GET /up HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+    let response = handle_request(&up, &state);
+    assert!(response.status == 200 && response.body.contains("ok"));
+    let bytes = response_bytes(&response);
+    let wire = String::from_utf8(bytes).unwrap();
+    assert!(wire.starts_with("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"));
+
+    let request = format!("GET /api/v1/organizations/2/members HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {}\r\n\r\n", user100);
+    let req = parse_request_head(&request).unwrap();
+    assert!(req.method == "GET" && req.path == "/api/v1/organizations/2/members");
+    assert!(req.header("authorization").is_some());
+    let response = handle_request(&req, &state);
+    assert!(response.status == 200, "{}", response.body);
+    assert!(response.body.contains("\"total\":3"));
+    assert!(response.body.contains("\"totalPages\":1"));
+    assert!(response.body.contains("\"id\":20"));
+    assert!(response.body.contains("\"id\":21"));
+    assert!(response.body.contains("\"id\":22"));
+    assert!(response.body.contains("\"userName\":\"Viewer\""));
+
+    let filtered = format!("GET /api/v1/organizations/2/members?role=VIEWER HTTP/1.1\r\nAuthorization: Bearer {}\r\n\r\n", user100);
+    let response = handle_request(&parse_request_head(&filtered).unwrap(), &state);
+    assert!(response.status == 200 && response.body.contains("\"total\":1"));
+    assert!(response.body.contains("\"id\":20") && !response.body.contains("\"id\":21"));
+
+    let one = format!("GET /api/v1/organizations/2/members/21 HTTP/1.1\r\nAuthorization: Bearer {}\r\n\r\n", user200);
+    let response = handle_request(&parse_request_head(&one).unwrap(), &state);
+    assert!(response.status == 200 && response.body.contains("\"id\":21"));
+    assert!(response.body.contains("\"userName\":\"Member\""));
+
+    let missing = "GET /api/v1/organizations/2/members HTTP/1.1\r\nHost: x\r\n\r\n";
+    let response = handle_request(&parse_request_head(missing).unwrap(), &state);
+    assert!(response.status == 401 && response.body == "{\"error\":\"Unauthorized\"}");
+    let bad_auth = "GET /api/v1/organizations/2/members HTTP/1.1\r\nAuthorization: Bearer nope\r\n\r\n";
+    let response = handle_request(&parse_request_head(bad_auth).unwrap(), &state);
+    assert!(response.status == 401 && response.body == "{\"error\":\"Invalid token\"}");
+
+    let bad_path = format!("GET /api/v1/organizations/abc/members HTTP/1.1\r\nAuthorization: Bearer {}\r\n\r\n", user100);
+    let response = handle_request(&parse_request_head(&bad_path).unwrap(), &state);
+    assert!(response.status == 400 && response.body.contains("ZodError"));
+    let bad_query = format!("GET /api/v1/organizations/2/members?limit=0 HTTP/1.1\r\nAuthorization: Bearer {}\r\n\r\n", user100);
+    let response = handle_request(&parse_request_head(&bad_query).unwrap(), &state);
+    assert!(response.status == 400 && response.body.contains("Invalid_type") == false);
+    assert!(response.body.contains("invalid_type"));
+
+    let outsider = format!("GET /api/v1/organizations/2/members HTTP/1.1\r\nAuthorization: Bearer {}\r\n\r\n", user999);
+    let response = handle_request(&parse_request_head(&outsider).unwrap(), &state);
+    assert!(response.status == 404 && response.body.contains("ORG_NOT_FOUND"));
+    let wrong_org = format!("GET /api/v1/organizations/2/members/10 HTTP/1.1\r\nAuthorization: Bearer {}\r\n\r\n", user200);
+    let response = handle_request(&parse_request_head(&wrong_org).unwrap(), &state);
+    assert!(response.status == 404 && response.body.contains("MEMBER_NOT_FOUND"));
+
+    let cookie = format!("GET /api/v1/organizations/2/members HTTP/1.1\r\nCookie: studio_session={}\r\n\r\n", user100);
+    let response = handle_request(&parse_request_head(&cookie).unwrap(), &state);
+    assert!(response.status == 200);
+    let unknown = parse_request_head("GET /nope HTTP/1.1\r\n\r\n").unwrap();
+    assert!(handle_request(&unknown, &state).status == 404);
+    let post = parse_request_head("POST /up HTTP/1.1\r\n\r\n").unwrap();
+    assert!(handle_request(&post, &state).status == 405);
+    assert!(parse_request_head("not a request").is_none());
+
+    let stale_state = AppState {
+        jwt_secret: b"contract-test-secret".to_vec(),
+        store: parse_snapshot(snapshot).unwrap(),
+        last_pull_done_ms: 0,
+        max_lag_ms: 60_000,
+    };
+    let response = handle_request(&parse_request_head(&request).unwrap(), &stale_state);
+    assert!(response.status == 503 && response.body.contains("READ_MODEL_STALE"));
+}
+
 fn main() {
+    let mut serve = false;
+    for arg in std::env::args() {
+        if arg == "--serve" {
+            serve = true;
+        }
+    }
+    if serve {
+        match crate::server::serve_from_env() {
+            Ok(()) => {},
+            Err(message) => {
+                eprintln!("studio-api: {}", message);
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     role_tests();
     path_tests();
     walk_tests();
@@ -474,5 +674,8 @@ fn main() {
     sync_flow_tests();
     http_input_tests();
     query_parser_tests();
+    wire_tests();
+    crypto_auth_tests();
+    product_service_tests();
     println!("organization-core: all Rattle assertions passed");
 }

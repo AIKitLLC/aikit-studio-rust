@@ -1,0 +1,138 @@
+//! JSON wire output for the P1 member-read API. Mirrors
+//! `apps/studio-api/src/http/wire.rs` and `error.rs` using no external JSON library.
+
+use crate::errors::ReadError;
+use crate::http_input::Issue;
+use crate::views::{MemberPage, MemberView, UserView};
+
+fn push_json_string(out: &mut String, value: &str) {
+    out.push('"');
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            _ => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+fn push_number(out: &mut String, value: i64) {
+    out.push_str(&value.to_string());
+}
+
+fn push_user(out: &mut String, user: &UserView) {
+    out.push_str("{\"id\":");
+    push_number(out, user.id);
+    out.push_str(",\"email\":");
+    push_json_string(out, &user.email);
+    out.push_str(",\"userName\":");
+    push_json_string(out, &user.user_name);
+    out.push('}');
+}
+
+pub fn member_json(member: &MemberView) -> String {
+    let mut out = String::new();
+    out.push_str("{\"id\":");
+    push_number(&mut out, member.id);
+    out.push_str(",\"organizationId\":");
+    push_number(&mut out, member.organization_id);
+    out.push_str(",\"userId\":");
+    push_number(&mut out, member.user_id);
+    out.push_str(",\"role\":");
+    push_json_string(&mut out, &member.role);
+    out.push_str(",\"isRootOwner\":");
+    out.push_str(if member.is_root_owner { "true" } else { "false" });
+    out.push_str(",\"joinedAt\":");
+    push_json_string(&mut out, &member.joined_at);
+    out.push_str(",\"isActive\":");
+    out.push_str(if member.deleted_at.is_none() { "true" } else { "false" });
+    out.push_str(",\"deletedAt\":");
+    match &member.deleted_at {
+        Some(value) => push_json_string(&mut out, value),
+        None => out.push_str("null"),
+    }
+    out.push_str(",\"createdAt\":");
+    push_json_string(&mut out, &member.created_at);
+    out.push_str(",\"updatedAt\":");
+    push_json_string(&mut out, &member.updated_at);
+    out.push_str(",\"user\":");
+    push_user(&mut out, &member.user);
+    out.push('}');
+    out
+}
+
+pub fn page_json(page: &MemberPage) -> String {
+    let mut out = String::new();
+    out.push_str("{\"data\":[");
+    let mut index = 0;
+    while index < page.data.len() {
+        if index > 0 {
+            out.push(',');
+        }
+        out.push_str(&member_json(&page.data[index]));
+        index += 1;
+    }
+    out.push_str("],\"total\":");
+    out.push_str(&page.total.to_string());
+    out.push_str(",\"page\":");
+    out.push_str(&page.page.to_string());
+    out.push_str(",\"limit\":");
+    out.push_str(&page.limit.to_string());
+    out.push_str(",\"totalPages\":");
+    out.push_str(&page.total_pages.to_string());
+    out.push('}');
+    out
+}
+
+/// The list route wraps the page once more: `{"data": {...}}`.
+pub fn page_envelope_json(page: &MemberPage) -> String {
+    let mut out = String::from("{\"data\":");
+    out.push_str(&page_json(page));
+    out.push('}');
+    out
+}
+
+fn json_string(value: &str) -> String {
+    let mut out = String::new();
+    push_json_string(&mut out, value);
+    out
+}
+
+/// `handleMemberManagementError`: `{success:false, message, code?}` with the error's status.
+pub fn read_error_response(error: &ReadError) -> (u16, String) {
+    let wire = error.wire();
+    let mut body = String::from("{\"success\":false,\"message\":");
+    body.push_str(&json_string(wire.message));
+    if let Some(code) = wire.code {
+        body.push_str(",\"code\":");
+        body.push_str(&json_string(code));
+    }
+    body.push('}');
+    (wire.status, body)
+}
+
+/// zod-openapi default hook: 400 `{success:false, error:{issues, name:"ZodError"}}`.
+pub fn validation_response(issues: &[Issue]) -> (u16, String) {
+    let mut body = String::from("{\"success\":false,\"error\":{\"issues\":[");
+    let mut index = 0;
+    while index < issues.len() {
+        if index > 0 {
+            body.push(',');
+        }
+        body.push_str("{\"code\":\"invalid_type\",\"path\":[");
+        body.push_str(&json_string(issues[index].path));
+        body.push_str("],\"message\":");
+        body.push_str(&json_string(issues[index].message));
+        body.push('}');
+        index += 1;
+    }
+    body.push_str("],\"name\":\"ZodError\"}}");
+    (400, body)
+}

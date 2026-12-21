@@ -9,6 +9,9 @@ Cập nhật 2026-12-19 (sau báo cáo đầu): Tony chọn phương án 2 — *
 nghiên cứu, không dùng production, không cam kết parity**. Bản port vì vậy tiếp tục mở rộng như
 thí nghiệm; Rust vẫn là implementation tham chiếu.
 
+Cập nhật 2026-12-20: Tony yêu cầu "Làm product luôn đi nhé, dùng MCP đầy đủ đi". Phạm vi product
+được mở lại theo ADR-006; các số liệu trong ADR này là mốc lịch sử ngày 19/12.
+
 ## WHY
 AI Kit Studio P1 hiện chạy bằng Rust trên Laravel for Rust, đọc Postgres, có bộ chép D1 và test
 hợp đồng. Rattle là ngôn ngữ mới của Anthropic, hướng tới chứng minh tính đúng đắn; thử nó trên

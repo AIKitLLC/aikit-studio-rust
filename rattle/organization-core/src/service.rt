@@ -1,0 +1,138 @@
+//! Product request handler: route, auth, validation, freshness, use case, JSON wire.
+
+use crate::app::{get_member, list_members};
+use crate::auth::{AuthFailure, authenticate};
+use crate::errors::ReadError;
+use crate::http_input::{Issue, path_id};
+use crate::http_message::{HttpRequest, HttpResponse, json_response, member_route};
+use crate::memory_store::MemoryStore;
+use crate::query::list_query;
+use crate::sync::is_fresh;
+use crate::wire::{member_json, page_envelope_json, read_error_response, validation_response};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub struct AppState {
+    pub jwt_secret: Vec<u8>,
+    pub store: MemoryStore,
+    pub last_pull_done_ms: i64,
+    pub max_lag_ms: i64,
+}
+
+pub fn now_ms() -> i64 {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_millis() as i64,
+        Err(_) => 0,
+    }
+}
+
+pub fn auth_failure_response(failure: AuthFailure) -> (u16, String) {
+    match failure {
+        AuthFailure::NoToken => (401, "{\"error\":\"Unauthorized\"}".to_string()),
+        AuthFailure::InvalidToken => (401, "{\"error\":\"Invalid token\"}".to_string()),
+        AuthFailure::BadUserId => (
+            401,
+            "{\"success\":false,\"message\":\"Invalid user ID in authentication token\",\"code\":\"AUTHENTICATION_ERROR\"}".to_string(),
+        ),
+    }
+}
+
+fn stale(state: &AppState) -> bool {
+    !is_fresh(Some(state.last_pull_done_ms), now_ms(), state.max_lag_ms)
+}
+
+fn stale_response() -> HttpResponse {
+    json_response(
+        503,
+        "{\"success\":false,\"message\":\"Service temporarily unavailable\",\"code\":\"READ_MODEL_STALE\"}".to_string(),
+    )
+}
+
+fn validation_http(issues: &[Issue]) -> HttpResponse {
+    let (status, body) = validation_response(issues);
+    json_response(status, body)
+}
+
+/// Handles one already-parsed request. Kept free of sockets so unit tests can call it directly.
+pub fn handle_request(req: &HttpRequest, state: &AppState) -> HttpResponse {
+    if req.method != "GET" {
+        return json_response(405, "{\"error\":\"Method Not Allowed\"}".to_string());
+    }
+    if req.path == "/up" {
+        return json_response(200, "{\"status\":\"ok\"}".to_string());
+    }
+    let (org_raw, member_raw) = match member_route(&req.path) {
+        Some(route) => route,
+        None => return json_response(404, "{\"error\":\"Not Found\"}".to_string()),
+    };
+    // The old routes authenticate before validating path or query.
+    let user = match authenticate(&req.headers, &state.jwt_secret) {
+        Ok(user) => user,
+        Err(failure) => {
+            let (status, body) = auth_failure_response(failure);
+            return json_response(status, body);
+        }
+    };
+    match member_raw {
+        None => {
+            let org_id = match path_id(&org_raw, "orgId") {
+                Ok(id) => id,
+                Err(issue) => return validation_http(&[issue]),
+            };
+            let query = match list_query(org_id, req.query.as_deref()) {
+                Ok(query) => query,
+                Err(issues) => return validation_http(&issues),
+            };
+            if stale(state) {
+                return stale_response();
+            }
+            let user_id = match user.user_id {
+                Some(id) => id,
+                None => {
+                    let (status, body) = read_error_response(&ReadError::OrganizationNotFound(org_id));
+                    return json_response(status, body);
+                }
+            };
+            match list_members(&state.store, &query, user_id) {
+                Ok(page) => json_response(200, page_envelope_json(&page)),
+                Err(error) => {
+                    let (status, body) = read_error_response(&error);
+                    json_response(status, body)
+                }
+            }
+        }
+        Some(member_raw) => {
+            let org_id_result = path_id(&org_raw, "orgId");
+            let member_id_result = path_id(&member_raw, "memberId");
+            let (org_id, member_id) = match (org_id_result, member_id_result) {
+                (Ok(org_id), Ok(member_id)) => (org_id, member_id),
+                (org_result, member_result) => {
+                    let mut issues = Vec::new();
+                    if let Err(issue) = org_result {
+                        issues.push(issue);
+                    }
+                    if let Err(issue) = member_result {
+                        issues.push(issue);
+                    }
+                    return validation_http(&issues);
+                }
+            };
+            if stale(state) {
+                return stale_response();
+            }
+            let user_id = match user.user_id {
+                Some(id) => id,
+                None => {
+                    let (status, body) = read_error_response(&ReadError::OrganizationNotFound(org_id));
+                    return json_response(status, body);
+                }
+            };
+            match get_member(&state.store, org_id, member_id, user_id) {
+                Ok(member) => json_response(200, member_json(&member)),
+                Err(error) => {
+                    let (status, body) = read_error_response(&error);
+                    json_response(status, body)
+                }
+            }
+        }
+    }
+}
