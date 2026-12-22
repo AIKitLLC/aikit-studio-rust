@@ -44,3 +44,17 @@ Old-Worker behavior measured the same day (it decides the new code, not a guess)
 `z.coerce.number()` in zod v4, so NaN and both infinities are 400 with the issues as JSON
 text in `error.message`; a fraction is cut toward zero ("1.9" reads org 1); ids up to
 9007199254740991 read normally, larger ones answer 500.
+
+## W1-b: member 400 bodies (2026-12-22, same machine)
+
+WHY: the measuring for W1-a showed the old Worker now answers zod v4's body, and the member
+slice still sent the older shape. Fixed and pinned word for word.
+
+| What | Result | How |
+|---|---|---|
+| Contract tests, both backends | 28/28 (14 member, 4 member-validation, 10 hierarchy), three runs each | `--test ct_members --test ct_member_validation --test ct_hierarchy` |
+| Member answers on every D1 org | 1404/1404 identical on 234 orgs | contract-tests/tools/diff_old_new.py |
+
+Old-Worker rules copied (measured): the query is checked before the path; every failing field
+is reported in schema order; a fraction stops that field's checks, while the safe-integer,
+positive and max checks all report; a repeated query key reaches zod as an array.

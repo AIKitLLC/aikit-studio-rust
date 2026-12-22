@@ -35,13 +35,6 @@ pub fn js_number(raw: &str) -> Option<f64> {
     s.parse::<f64>().ok()
 }
 
-/// `z.coerce.number().int().positive()`, plus an optional `.max()`.
-pub fn positive_int(raw: &str, max: Option<f64>) -> Option<i64> {
-    let n = js_number(raw)?;
-    let ok = n.is_finite() && n.fract() == 0.0 && n > 0.0 && max.is_none_or(|m| n <= m);
-    (ok && n <= 9_007_199_254_740_991.0).then_some(n as i64)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,16 +50,5 @@ mod tests {
         assert_eq!(js_number("inf"), None);
         assert_eq!(js_number("NaN"), None);
         assert_eq!(js_number("12px"), None);
-    }
-
-    #[test]
-    fn positive_int_follows_zod() {
-        assert_eq!(positive_int("3", None), Some(3));
-        assert_eq!(positive_int("0", None), None);
-        assert_eq!(positive_int("", None), None);
-        assert_eq!(positive_int("1.5", None), None);
-        assert_eq!(positive_int("-2", None), None);
-        assert_eq!(positive_int("101", Some(100.0)), None);
-        assert_eq!(positive_int("100", Some(100.0)), Some(100));
     }
 }

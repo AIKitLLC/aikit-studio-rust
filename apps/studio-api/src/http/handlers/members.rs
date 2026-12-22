@@ -1,5 +1,6 @@
 //! GET members list and GET one member. Order of checks copies the old route: session first
-//! (verifyJWT runs before validation), then path/query validation, then the use case.
+//! (verifyJWT runs before validation), then the query, then the path (the Worker answers 400 on
+//! a bad query before it reads the path, measured 2026-12-22), then the use case.
 
 use axum::extract::RawQuery;
 use axum::http::HeaderMap;
@@ -12,7 +13,7 @@ use crate::config::org_sync::OrgSync;
 use crate::config::session_auth::SessionAuth;
 use crate::http::auth::authenticate;
 use crate::http::wire::{Envelope, MemberWire, PageWire};
-use crate::http::{error, freshness, params};
+use crate::http::{error, freshness, params, zod};
 use crate::platform::PgReadStore;
 
 pub async fn index(
@@ -26,14 +27,15 @@ pub async fn index(
         Ok(user) => user,
         Err(f) => return error::auth_failure(f),
     };
+    let filter = match params::list_query(raw_query.as_deref()) {
+        Ok(f) => f,
+        Err(issues) => return zod::response(&issues),
+    };
     let org_id = match params::path_id(&org_id, "orgId") {
         Ok(id) => id,
-        Err(issue) => return error::validation(&[issue]),
+        Err(issues) => return zod::response(&issues),
     };
-    let query = match params::list_query(org_id, raw_query.as_deref()) {
-        Ok(q) => q,
-        Err(issues) => return error::validation(&issues),
-    };
+    let query = filter.for_org(org_id);
     if let Some(stale) = freshness::stale_response(&sync).await {
         return stale;
     }
@@ -59,16 +61,9 @@ pub async fn show(
         Ok(user) => user,
         Err(f) => return error::auth_failure(f),
     };
-    let ids = (
-        params::path_id(&org_id, "orgId"),
-        params::path_id(&member_id, "memberId"),
-    );
-    let (org_id, member_id) = match ids {
-        (Ok(o), Ok(m)) => (o, m),
-        (o, m) => {
-            let issues: Vec<_> = [o.err(), m.err()].into_iter().flatten().collect();
-            return error::validation(&issues);
-        }
+    let (org_id, member_id) = match params::path_ids((&org_id, "orgId"), (&member_id, "memberId")) {
+        Ok(ids) => ids,
+        Err(issues) => return zod::response(&issues),
     };
     if let Some(stale) = freshness::stale_response(&sync).await {
         return stale;

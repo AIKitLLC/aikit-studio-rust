@@ -16,7 +16,7 @@ use crate::config::session_auth::SessionAuth;
 use crate::http::auth::authenticate;
 use crate::http::params::{self, LooseId};
 use crate::http::wire::{Envelope, OrgWire, TreeWire};
-use crate::http::{error, freshness};
+use crate::http::{error, freshness, zod};
 use crate::platform::PgReadStore;
 
 /// Session, param and lag checks shared by the four reads: `(org_id, user_id)` or the answer.
@@ -27,7 +27,7 @@ async fn guard(
     sync: &OrgSync,
 ) -> Result<(i64, i64), Response> {
     let user = authenticate(headers, auth.jwt_secret.as_bytes()).map_err(error::auth_failure)?;
-    let id = params::loose_id(raw_id, "id").map_err(|b| error::zod_not_a_number(&b))?;
+    let id = params::loose_id(raw_id, "id").map_err(|i| zod::response(&[i]))?;
     if let Some(stale) = freshness::stale_response(sync).await {
         return Err(stale);
     }

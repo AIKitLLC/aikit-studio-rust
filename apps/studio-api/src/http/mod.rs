@@ -9,3 +9,4 @@ pub mod js_number;
 pub mod org_settings;
 pub mod params;
 pub mod wire;
+pub mod zod;

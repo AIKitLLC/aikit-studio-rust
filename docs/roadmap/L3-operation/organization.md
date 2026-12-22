@@ -26,8 +26,8 @@ WHY: mỗi dòng là một operation của bản cũ. Tick khi bản mới phụ
 - [ ] `GET /api/v1/organizations/{id}/permissions-matrix` · W1
 - [x] `GET /api/v1/organizations/{id}/tree` · W1 · đang ở: new · test: ct_h01, ct_h03, ct_h04, ct_h05, ct_h06, ct_h08, ct_h10
 - [ ] `GET /api/v1/organizations/{orgId}/invitations` · W1
-- [x] `GET /api/v1/organizations/{orgId}/members` · W1 · đang ở: new · test: ct_m01, ct_m02, ct_m03, ct_m04, ct_m05, ct_m06, ct_m07, ct_m09, ct_m10, ct_m11, ct_m12, ct_m13, ct_m14
-- [x] `GET /api/v1/organizations/{orgId}/members/{memberId}` · W1 · đang ở: new · test: ct_m06, ct_m08
+- [x] `GET /api/v1/organizations/{orgId}/members` · W1 · đang ở: new · test: ct_m01, ct_m02, ct_m03, ct_m04, ct_m05, ct_m06, ct_m07, ct_m09, ct_m10, ct_m11, ct_m12, ct_m13, ct_m14, ct_mv01, ct_mv02, ct_mv03, ct_mv04
+- [x] `GET /api/v1/organizations/{orgId}/members/{memberId}` · W1 · đang ở: new · test: ct_m06, ct_m08, ct_mv02
 - [ ] `GET /api/v1/organizations/{organizationId}/join-requests` · W1
 - [ ] `GET /api/v1/users/me/invitations` · W1
 - [ ] `GET /api/v1/users/me/memberships/{orgId}` · W1

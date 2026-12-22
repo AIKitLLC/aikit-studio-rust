@@ -29,9 +29,13 @@
         "ct_m11",
         "ct_m12",
         "ct_m13",
-        "ct_m14"
+        "ct_m14",
+        "ct_mv01",
+        "ct_mv02",
+        "ct_mv03",
+        "ct_mv04"
       ],
-      "note": "Known gap found 2026-12-22: a 400 here still sends zod's older {error:{issues,name}}; the old Worker now sends zod v4 {error:{name,message:<issues as JSON text>}}. Own fix, next slice."
+      "note": "400 bodies copy zod v4 word for word since 2026-12-22 (query checked before path, every issue in schema order, repeated query keys read as arrays). Measured on the old Worker."
     },
     {
       "id": "getMember",
@@ -42,9 +46,10 @@
       "ok": "200 Member",
       "ct": [
         "ct_m06",
-        "ct_m08"
+        "ct_m08",
+        "ct_mv02"
       ],
-      "note": "Known gap found 2026-12-22: a 400 here still sends zod's older {error:{issues,name}}; the old Worker now sends zod v4 {error:{name,message:<issues as JSON text>}}. Own fix, next slice."
+      "note": "400 bodies copy zod v4 word for word since 2026-12-22 (query checked before path, every issue in schema order, repeated query keys read as arrays). Measured on the old Worker."
     },
     {
       "id": "getOrganization",
