@@ -26,6 +26,9 @@ Lời anh 1/12: "optimize project tối da và cache hit". Hướng này chuyể
 - [ ] Contract test cho từng GET, xanh trên bản cũ trước
 - [ ] Port theo nhóm: cây org (ancestors, children, descendants, tree), slug, quyền, invitation, join request, business activity (đang làm: cây org xong 22/12, 4/28)
 - [ ] GET org theo id: chờ chỗ ghi recent org (ADR-003 #3)
+- [ ] Sửa lỗi 400 của 2 route member sang kiểu zod v4 như Worker cũ trả hôm nay (thấy 22/12)
+- [ ] Nhóm kế (Rewrite Lead chấm 22/12): 6 op chỉ đọc Organization và OrganizationMember (list, check-slug, slug, management-permissions, permissions-matrix, locale-defaults), 10,0 điểm. Xác minh bảng đọc ở code cũ trước khi làm
+- Nợ ghi lại, không làm ở P1: settings hỏng trả 400 ngay cả với người ngoài, nên lộ org có tồn tại. Bản cũ làm vậy và P1 giữ giống bản cũ; AZ-007 (404 thay mọi lộ) là đích của P2
 - [ ] Diff cũ và mới trên dữ liệu thật, đo p95 và RAM (đang làm: cây org 1992/2072 giống hệt, p95 tree 3,17 ms, 22/12)
 - [ ] Chạy lại `tools/roadmap/gen.py`, cập nhật STATUS.md
 
