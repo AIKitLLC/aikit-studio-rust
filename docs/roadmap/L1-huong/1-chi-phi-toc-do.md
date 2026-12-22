@@ -27,9 +27,9 @@ Lời anh 1/12: "optimize project tối da và cache hit". Hướng này chuyể
 - [ ] Port theo nhóm: cây org (ancestors, children, descendants, tree), slug, quyền, invitation, join request, business activity (đang làm: cây org, slug, locale-defaults, management-permissions, list xong 22/12, 9/28)
 - [ ] GET org theo id: chờ chỗ ghi recent org (ADR-003 #3)
 - [x] Sửa lỗi 400 của 2 route member sang kiểu zod v4 như Worker cũ trả hôm nay (thấy và sửa 22/12)
-- [ ] Nhóm kế (Rewrite Lead chấm 22/12, 10,0 điểm). Cổng bảng đọc từ code cũ 22/12: list, check-slug, slug, management-permissions, locale-defaults chỉ đọc Organization và OrganizationMember; permissions-matrix đọc bảng business activity nên sang nhóm đó (xong 22/12: check-slug, slug, locale-defaults, management-permissions, list)
+- [x] Nhóm kế (Rewrite Lead chấm 22/12, 10,0 điểm). Cổng bảng đọc từ code cũ 22/12: list, check-slug, slug, management-permissions, locale-defaults chỉ đọc Organization và OrganizationMember; permissions-matrix đọc bảng business activity nên sang nhóm đó (xong 22/12: check-slug, slug, locale-defaults, management-permissions, list; Rewrite Lead APPROVE cả 5, đã vào main)
 - Nợ ghi lại, không làm ở P1: settings hỏng trả 400 ngay cả với người ngoài, nên lộ org có tồn tại. Bản cũ làm vậy và P1 giữ giống bản cũ; AZ-007 (404 thay mọi lộ) là đích của P2
-- [ ] Diff cũ và mới trên dữ liệu thật, đo p95 và RAM (đang làm: cây org 1992/2072 giống hệt, p95 tree 3,17 ms, 22/12)
+- [ ] Diff cũ và mới trên dữ liệu thật, đo p95 và RAM (đang làm, 22/12: cây org 1992/2072 giống hệt, p95 tree 3,17 ms; list org 5894/6078, p95 list 8,3 ms; còn lại chỉ khác chữ lỗi V8)
 - [ ] Chạy lại `tools/roadmap/gen.py`, cập nhật STATUS.md
 
 ### W2 · 04/01 đến 22/01/2027 (ước tính)

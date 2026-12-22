@@ -285,6 +285,12 @@ async fn ct_ol05_validation() {
         x.list(u, "?status=Active&status=Active").await,
         (400, repeated)
     );
+    // A repeated number key reaches zod as an array: Number([..]) is NaN.
+    let twice = zod_400(vec![nan("parentId", "NaN"), nan("page", "NaN")]);
+    assert_eq!(
+        x.list(u, "?page=1&page=2&parentId=1&parentId=1").await,
+        (400, twice)
+    );
     let (s, body) =
         x.c.get(&format!("/api/v1/organizations{q}"), Auth::None)
             .await;

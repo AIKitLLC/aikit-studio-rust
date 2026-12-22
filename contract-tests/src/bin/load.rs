@@ -3,7 +3,8 @@
 //! WHY fixed rate, not "as fast as possible": the P1 target is latency at a known load; an
 //! open-loop rate keeps a slow server from hiding its own slowness by slowing the client.
 //! Usage: RPS=50 SECONDS=30 BACKEND=new BASE_URL=.. DATABASE_URL=.. JWT_SECRET=.. cargo run --release --bin load
-//! READ=tree loads GET .../tree on a 21-org tree (root, 4 teams, 4 groups each) instead.
+//! READ=tree loads GET .../tree on a 21-org tree (root, 4 teams, 4 groups each) instead;
+//! READ=list loads GET /organizations?limit=20 for the owner of that tree (21 reachable orgs).
 
 use std::time::{Duration, Instant};
 
@@ -33,14 +34,19 @@ async fn main() {
         f.member(org, u, "MEMBER").await;
     }
     let mut url = format!("{base}/api/v1/organizations/{org}/members?limit=20");
-    if std::env::var("READ").as_deref() == Ok("tree") {
+    let read = std::env::var("READ").unwrap_or_default();
+    if read == "tree" || read == "list" {
         for _ in 0..4 {
             let team = f.org(Some(org), owner).await;
             for _ in 0..4 {
                 f.org(Some(team), owner).await;
             }
         }
-        url = format!("{base}/api/v1/organizations/{org}/tree");
+        url = if read == "tree" {
+            format!("{base}/api/v1/organizations/{org}/tree")
+        } else {
+            format!("{base}/api/v1/organizations?limit=20")
+        };
     }
     let auth = format!("Bearer {}", token::session(&secret, owner));
     let http = reqwest::Client::new();

@@ -68,3 +68,34 @@ positive and max checks all report; a repeated query key reaches zod as an array
 
 The first sweep found one difference: ICU still accepts the 13 old SystemV names, which the
 tz database dropped. Probed all 13 on the old Worker, added them, swept again.
+
+## W1-c3 and W1-c4: management-permissions and the org list (2026-12-22, same machine)
+
+WHY measured on every row: the list decides which orgs a user sees, and D1 holds many orgs
+created in the same second, so the tie order is checked on real rows, not only in a test.
+
+| What | Result | How |
+|---|---|---|
+| Contract tests, both backends | 42/42 (adds 2 management-permissions, 5 org list), three runs each | seven suites, ct_members to ct_org_list |
+| management-permissions and locale-defaults on every D1 org | 5734/5892 identical; 158 same status and code, message differs only in V8's JSON.parse text; 0 other diffs; 1318 orgs x owner, first member, outsider | diff_hierarchy.py in slices of 100 ids |
+| Org list for every D1 user | 5894/6078 identical; 184 V8 text only; 0 other diffs; 1013 users x 6 queries (default, limit 3, page 2, includeDeleted, rootOnly, search with limit -1) | diff_org_list.py in slices of 80 users |
+| p95, GET /organizations?limit=20, owner of 21 reachable orgs | 8.30 ms at 50 RPS (750 req), 5.89 ms at 200 RPS (3000 req), 0 errors | `READ=list` load tool, release build |
+| RSS | 25.9 MB peak (VmHWM) after both runs | /proc/<pid>/status |
+
+Old-Worker behavior measured the same day: page and limit are JS doubles with no range check;
+a LIMIT or OFFSET that is not a whole i64 answers 500 (limit 2.5, 9.3e18, page 1.5 with limit
+3), a negative LIMIT returns every row and totalPages turns negative, a negative OFFSET reads
+from the start. rootOnly "false" and includeDeleted "0" are true (`Boolean("false")`). Ties in
+`createdAt` come back in id order. Prod D1 (read-only query, 7:14 am CST) keeps org createdAt
+in two text forms, 53 "YYYY-MM-DD HH:MM:SS" and 59 ISO with T, so the copy keeps the raw text
+(migration 5) and sorts it byte by byte.
+
+Known gap, not fixed (scored): a userId claim that is not a whole number. The old Worker reads
+"1.5" as user 1 and answers 500 from 2^53 up; the new side reads no user (404, empty list).
+Impact 1 (only the old backend's own signer mints session tokens, and it writes integer ids),
+so an exact port (score 0.8) and a truncation-only port (3) lost to documenting it (5).
+
+Local tooling note: the old Worker under `wrangler dev` stalls after about 1000 error
+responses. Each 404 is logged with a stack that wrangler source-maps, and workerd's outbound
+calls time out behind the proxy; its node process grew to about 3 GB. The diff tools therefore
+take a slice (ID_FROM/ID_TO, FROM/TO) and the Worker is restarted between slices.
