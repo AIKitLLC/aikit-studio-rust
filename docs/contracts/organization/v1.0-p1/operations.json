@@ -140,6 +140,31 @@
         "ct_h10"
       ],
       "note": "Known gap: an ORG_INVALID_SETTINGS message ends with V8's JSON.parse text, which the new side leaves out (status and code match). Measured on the old Worker 2026-12-22."
+    },
+    {
+      "id": "checkSlugAvailability",
+      "method": "GET",
+      "path": "/api/v1/organizations/check-slug",
+      "served_by": "new",
+      "wire": "parity",
+      "ok": "200 {data:{available:true}} or {data:{available:false,reason:\"Slug is already taken\"}}",
+      "ct": [
+        "ct_s01",
+        "ct_s02"
+      ]
+    },
+    {
+      "id": "getOrganizationBySlug",
+      "method": "GET",
+      "path": "/api/v1/organizations/slug/{slug}",
+      "served_by": "new",
+      "wire": "parity",
+      "ok": "200 {data:Organization}",
+      "ct": [
+        "ct_s03",
+        "ct_s04"
+      ],
+      "note": "Same known gap as the tree reads: an ORG_INVALID_SETTINGS message ends with V8's JSON.parse text, left out here."
     }
   ]
 }

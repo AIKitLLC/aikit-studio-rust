@@ -263,6 +263,30 @@ impl OrgReadStore for PgReadStore {
         Ok(full_by_ids(&ids_of(rows)?).await?.into_iter().next())
     }
 
+    // `=` on text compares bytes in both SQLite (BINARY) and Postgres, so the slug match is the
+    // same on both sides.
+    async fn org_by_slug(&self, slug: &str) -> Result<Option<OrgView>, StoreError> {
+        let slug = slug.to_owned();
+        let rows = db::query!(
+            r#"SELECT id FROM "Organization" WHERE slug = {slug} AND "isDeleted" = 0 LIMIT 1"#
+        )
+        .select()
+        .await
+        .map_err(err)?;
+        Ok(full_by_ids(&ids_of(rows)?).await?.into_iter().next())
+    }
+
+    async fn slug_taken(&self, slug: &str) -> Result<bool, StoreError> {
+        let slug = slug.to_owned();
+        let rows = db::query!(
+            r#"SELECT id FROM "Organization" WHERE slug = {slug} AND "isDeleted" = 0 LIMIT 1"#
+        )
+        .select()
+        .await
+        .map_err(err)?;
+        Ok(!rows.is_empty())
+    }
+
     // Byte order (COLLATE "C"), because D1 sorts text with SQLite's BINARY collation.
     async fn orgs_by_ids_path_order(&self, ids: &[i64]) -> Result<Vec<OrgView>, StoreError> {
         let ids = ids.to_vec();

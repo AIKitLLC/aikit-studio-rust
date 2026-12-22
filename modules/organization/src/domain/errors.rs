@@ -11,6 +11,9 @@ pub enum ReadError {
     /// One error for all of them is ORG-HR-04: the answer never says which one it was.
     #[error("Organization {0} not found")]
     OrganizationNotFound(i64),
+    /// The same answer as `OrganizationNotFound`, for a lookup by slug.
+    #[error("Organization with slug {0:?} not found")]
+    SlugNotFound(String),
     #[error("Member not found")]
     MemberNotFound,
     /// InvalidSettingsError: a stored settings value is not JSON (400 in the old routes).
@@ -31,7 +34,7 @@ pub struct WireError {
 impl ReadError {
     pub fn wire(&self) -> WireError {
         match self {
-            Self::OrganizationNotFound(_) => WireError {
+            Self::OrganizationNotFound(_) | Self::SlugNotFound(_) => WireError {
                 status: 404,
                 code: Some("ORG_NOT_FOUND"),
                 message: "Organization not found",

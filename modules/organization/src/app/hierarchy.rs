@@ -20,6 +20,17 @@ pub async fn load_readable<S: OrgReadStore>(
         .await
         .map_err(store_err)?
         .ok_or(ReadError::OrganizationNotFound(org_id))?;
+    assert_can_read(store, org, user_id).await
+}
+
+/// The rest of loadReadable once the org is found: mapToDto already parsed its settings, then
+/// `assertCanRead` wants an effective role, target allowed to be inactive (ORG-HR-04: any
+/// failure is not found).
+pub async fn assert_can_read<S: OrgReadStore>(
+    store: &S,
+    org: OrgView,
+    user_id: i64,
+) -> Result<OrgView, ReadError> {
     checked(std::slice::from_ref(&org))?;
     let options = LineageOptions {
         allow_inactive_target: true,
@@ -27,7 +38,7 @@ pub async fn load_readable<S: OrgReadStore>(
     };
     match effective_role_with(store, org.id, user_id, options).await? {
         Some(_) => Ok(org),
-        None => Err(ReadError::OrganizationNotFound(org_id)),
+        None => Err(ReadError::OrganizationNotFound(org.id)),
     }
 }
 

@@ -70,6 +70,14 @@ impl Fixture {
         .await;
     }
 
+    pub async fn set_org_slug(&self, org: i64, slug: &str) {
+        let slug = quote(slug);
+        self.exec(&format!(
+            r#"UPDATE "Organization" SET slug = {slug} WHERE id = {org}"#
+        ))
+        .await;
+    }
+
     /// The raw `settings` text, or NULL.
     pub async fn set_org_settings(&self, org: i64, raw: Option<&str>) {
         let v = raw.map_or("NULL".into(), quote);

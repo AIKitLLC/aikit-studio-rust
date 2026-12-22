@@ -78,6 +78,28 @@ enum Raw<'a> {
     Many,
 }
 
+/// The check-slug query: `slug: z.string().min(1)`, required.
+pub fn slug_query(raw_query: Option<&str>) -> Result<String, ZodIssue> {
+    let path = "slug";
+    let pairs = form_urlencoded::parse(raw_query.unwrap_or("").as_bytes());
+    let mut values = pairs
+        .filter(|(k, _)| k == path)
+        .map(|(_, v)| v.into_owned());
+    match (values.next(), values.next()) {
+        (None, _) => Err(ZodIssue::NotAString {
+            path,
+            received: "undefined",
+        }),
+        (Some(_), Some(_)) => Err(ZodIssue::NotAString {
+            path,
+            received: "array",
+        }),
+        // zod counts UTF-16 units; one unit or more is the same as one char or more.
+        (Some(v), None) if v.is_empty() => Err(ZodIssue::StringTooShort { path, min: 1 }),
+        (Some(v), None) => Ok(v),
+    }
+}
+
 /// ListMembersQuerySchema: role enum, search string, page >= 1 (default 1),
 /// 1 <= limit <= 100 (default 20). Issues come in the schema's key order.
 pub fn list_query(raw_query: Option<&str>) -> Result<MemberFilter, Vec<ZodIssue>> {
@@ -106,7 +128,10 @@ pub fn list_query(raw_query: Option<&str>) -> Result<MemberFilter, Vec<ZodIssue>
         Raw::Absent => None,
         Raw::One(v) => Some(v),
         Raw::Many => {
-            issues.push(ZodIssue::StringGotArray { path: "search" });
+            issues.push(ZodIssue::NotAString {
+                path: "search",
+                received: "array",
+            });
             None
         }
     };
@@ -189,6 +214,31 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn slug_query_matches_the_old_worker() {
+        assert_eq!(slug_query(Some("slug=a%20b")), Ok("a b".into()));
+        assert_eq!(slug_query(Some("slug=%20")), Ok(" ".into()));
+        let got = |q| slug_query(q).unwrap_err();
+        assert!(matches!(
+            got(None),
+            ZodIssue::NotAString {
+                received: "undefined",
+                ..
+            }
+        ));
+        assert!(matches!(
+            got(Some("slug=a&slug=b")),
+            ZodIssue::NotAString {
+                received: "array",
+                ..
+            }
+        ));
+        assert!(matches!(
+            got(Some("slug=")),
+            ZodIssue::StringTooShort { min: 1, .. }
+        ));
     }
 
     #[test]

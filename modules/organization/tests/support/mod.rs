@@ -174,6 +174,14 @@ impl OrgReadStore for MemoryStore {
         Ok(self.live().find(|o| o.id == org_id))
     }
 
+    async fn org_by_slug(&self, slug: &str) -> Result<Option<OrgView>, StoreError> {
+        Ok(self.live().find(|o| o.slug == slug))
+    }
+
+    async fn slug_taken(&self, slug: &str) -> Result<bool, StoreError> {
+        Ok(self.live().any(|o| o.slug == slug))
+    }
+
     async fn orgs_by_ids_path_order(&self, ids: &[i64]) -> Result<Vec<OrgView>, StoreError> {
         let mut v: Vec<OrgView> = self.live().filter(|o| ids.contains(&o.id)).collect();
         v.sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));

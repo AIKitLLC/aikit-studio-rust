@@ -33,8 +33,13 @@ pub enum ZodIssue {
     AboveMax { path: &'static str, max: u32 },
     /// The member role enum.
     NotARole { path: &'static str },
-    /// `z.string()` given a repeated query key, which arrives as an array.
-    StringGotArray { path: &'static str },
+    /// `z.string()` given nothing ("undefined") or a repeated query key ("array").
+    NotAString {
+        path: &'static str,
+        received: &'static str,
+    },
+    /// `z.string().min(n)`.
+    StringTooShort { path: &'static str, min: u32 },
 }
 
 impl ZodIssue {
@@ -94,11 +99,19 @@ impl ZodIssue {
                 "path": [path],
                 "message": "Invalid option: expected one of \"OWNER\"|\"ADMIN\"|\"MEMBER\"|\"VIEWER\"",
             }),
-            Self::StringGotArray { path } => json!({
+            Self::NotAString { path, received } => json!({
                 "expected": "string",
                 "code": "invalid_type",
                 "path": [path],
-                "message": "Invalid input: expected string, received array",
+                "message": format!("Invalid input: expected string, received {received}"),
+            }),
+            Self::StringTooShort { path, min } => json!({
+                "origin": "string",
+                "code": "too_small",
+                "minimum": min,
+                "inclusive": true,
+                "path": [path],
+                "message": format!("Too small: expected string to have >={min} characters"),
             }),
         }
     }

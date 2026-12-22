@@ -78,4 +78,13 @@ pub trait OrgReadStore {
         &self,
         path: &str,
     ) -> impl Future<Output = Result<Vec<OrgView>, StoreError>> + Send;
+
+    /// One not deleted org by slug (getOrganizationBySlug with includeDeleted false).
+    fn org_by_slug(
+        &self,
+        slug: &str,
+    ) -> impl Future<Output = Result<Option<OrgView>, StoreError>> + Send;
+
+    /// Whether a not deleted org holds this slug (existsBySlug).
+    fn slug_taken(&self, slug: &str) -> impl Future<Output = Result<bool, StoreError>> + Send;
 }

@@ -3,7 +3,7 @@
 
 mod support;
 
-use organization::app::hierarchy;
+use organization::app::{hierarchy, slug};
 use organization::domain::errors::ReadError;
 use support::MemoryStore;
 
@@ -90,4 +90,21 @@ async fn bad_settings_fail_before_the_role_check() {
     assert!(matches!(e, ReadError::InvalidSettings(_)));
     s.settings(3, "");
     assert_eq!(hierarchy::children(&s, 1, 10).await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn slug_reads_follow_the_id_rules() {
+    let mut s = store();
+    assert!(!slug::check_slug(&s, "org-2").await.unwrap().available);
+    assert!(slug::check_slug(&s, "org-99").await.unwrap().available);
+    assert_eq!(slug::by_slug(&s, "org-2", 20).await.unwrap().id, 2);
+    // The root's ADMIN reads a child by slug; an outsider and a missing slug are not found.
+    assert_eq!(slug::by_slug(&s, "org-4", 10).await.unwrap().id, 4);
+    let outsider = slug::by_slug(&s, "org-2", 30).await.unwrap_err();
+    assert!(matches!(outsider, ReadError::OrganizationNotFound(2)));
+    let missing = slug::by_slug(&s, "nope", 10).await.unwrap_err();
+    assert_eq!(missing.wire(), ReadError::OrganizationNotFound(0).wire());
+    // A deleted org frees its slug.
+    s.set(3, "Active", true);
+    assert!(slug::check_slug(&s, "org-3").await.unwrap().available);
 }
