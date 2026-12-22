@@ -10,7 +10,7 @@ const ISO = (col: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', ${col})`;
 
 const ORG_COLS = `id, parentId, path, status, isDeleted, kind, ${MS("updatedAt")} AS updatedMs,
   publicId, name, slug, rootOwnerId, settings, ${ISO("deletedAt")} AS deletedAt,
-  ${ISO("createdAt")} AS createdAt, ${ISO("updatedAt")} AS updatedAt`;
+  ${ISO("createdAt")} AS createdAt, ${ISO("updatedAt")} AS updatedAt, defaultLocale, defaultTimeZone`;
 const MEMBER_COLS = `id, organizationId, userId, role, isRootOwner, ${ISO("joinedAt")} AS joinedAt,
   ${ISO("deletedAt")} AS deletedAt, ${ISO("createdAt")} AS createdAt, ${ISO("updatedAt")} AS updatedAt,
   ${MS("updatedAt")} AS updatedMs`;

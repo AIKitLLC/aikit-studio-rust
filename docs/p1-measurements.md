@@ -58,3 +58,13 @@ slice still sent the older shape. Fixed and pinned word for word.
 Old-Worker rules copied (measured): the query is checked before the path; every failing field
 is reported in schema order; a fraction stops that field's checks, while the safe-integer,
 positive and max checks all report; a repeated query key reaches zod as an array.
+
+## W1-c: slug and locale reads (2026-12-22, same machine)
+
+| What | Result | How |
+|---|---|---|
+| Contract tests, both backends | 35/35 (adds 4 slug, 3 locale), three runs each | five suites: ct_members, ct_member_validation, ct_hierarchy, ct_slug, ct_locale |
+| Time zone check vs Intl | 1813/1813 names answered the same (599 host tzdata zones in three casings, plus 16 odd shapes) | contract-tests/tools/diff_time_zones.py |
+
+The first sweep found one difference: ICU still accepts the 13 old SystemV names, which the
+tz database dropped. Probed all 13 on the old Worker, added them, swept again.

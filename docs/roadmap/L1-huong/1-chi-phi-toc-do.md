@@ -24,10 +24,10 @@ Lời anh 1/12: "optimize project tối da và cache hit". Hướng này chuyể
 - [ ] Liệt kê bảng D1 mà 28 GET còn lại đọc (organization, invitation, join request, business activity, role permission, domain, audit log, pinned, recent, plan)
 - [ ] Mở rộng bộ chép cho các bảng đó, reconcile, chạy lại ST
 - [ ] Contract test cho từng GET, xanh trên bản cũ trước
-- [ ] Port theo nhóm: cây org (ancestors, children, descendants, tree), slug, quyền, invitation, join request, business activity (đang làm: cây org và slug xong 22/12, 6/28)
+- [ ] Port theo nhóm: cây org (ancestors, children, descendants, tree), slug, quyền, invitation, join request, business activity (đang làm: cây org, slug, locale-defaults xong 22/12, 7/28)
 - [ ] GET org theo id: chờ chỗ ghi recent org (ADR-003 #3)
 - [x] Sửa lỗi 400 của 2 route member sang kiểu zod v4 như Worker cũ trả hôm nay (thấy và sửa 22/12)
-- [ ] Nhóm kế (Rewrite Lead chấm 22/12, 10,0 điểm). Cổng bảng đọc từ code cũ 22/12: list, check-slug, slug, management-permissions, locale-defaults chỉ đọc Organization và OrganizationMember; permissions-matrix đọc bảng business activity nên sang nhóm đó (đang làm: check-slug và slug xong; locale-defaults cần kiểm múi giờ như Intl của V8)
+- [ ] Nhóm kế (Rewrite Lead chấm 22/12, 10,0 điểm). Cổng bảng đọc từ code cũ 22/12: list, check-slug, slug, management-permissions, locale-defaults chỉ đọc Organization và OrganizationMember; permissions-matrix đọc bảng business activity nên sang nhóm đó (đang làm: check-slug, slug, locale-defaults xong; còn management-permissions và list)
 - Nợ ghi lại, không làm ở P1: settings hỏng trả 400 ngay cả với người ngoài, nên lộ org có tồn tại. Bản cũ làm vậy và P1 giữ giống bản cũ; AZ-007 (404 thay mọi lộ) là đích của P2
 - [ ] Diff cũ và mới trên dữ liệu thật, đo p95 và RAM (đang làm: cây org 1992/2072 giống hệt, p95 tree 3,17 ms, 22/12)
 - [ ] Chạy lại `tools/roadmap/gen.py`, cập nhật STATUS.md

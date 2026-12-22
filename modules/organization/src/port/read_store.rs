@@ -18,6 +18,9 @@ pub struct ListMembersQuery {
     pub limit: u64,
 }
 
+/// `(defaultLocale, defaultTimeZone)` as D1 stores them.
+pub type StoredLocale = (Option<String>, Option<String>);
+
 /// Read access to organizations and members.
 ///
 /// WHY generic and not `dyn`: async fns in traits are not object safe; the HTTP adapter
@@ -87,4 +90,11 @@ pub trait OrgReadStore {
 
     /// Whether a not deleted org holds this slug (existsBySlug).
     fn slug_taken(&self, slug: &str) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
+    /// The stored (defaultLocale, defaultTimeZone) of a not deleted org
+    /// (PrismaOrgLocaleDefaultsRepository.find); `None` when no such org.
+    fn org_locale_defaults(
+        &self,
+        org_id: i64,
+    ) -> impl Future<Output = Result<Option<StoredLocale>, StoreError>> + Send;
 }

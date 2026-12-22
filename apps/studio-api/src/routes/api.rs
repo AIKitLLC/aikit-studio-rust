@@ -3,7 +3,7 @@
 
 use laravel::prelude::*;
 
-use crate::http::handlers::{hierarchy, members, slug};
+use crate::http::handlers::{hierarchy, locale, members, slug};
 
 pub fn routes(route: &mut Router) {
     route.get("/v1/organizations/{org_id}/members", members::index);
@@ -20,4 +20,5 @@ pub fn routes(route: &mut Router) {
         hierarchy::descendants,
     );
     route.get("/v1/organizations/{org_id}/tree", hierarchy::tree);
+    route.get("/v1/organizations/{org_id}/locale-defaults", locale::show);
 }

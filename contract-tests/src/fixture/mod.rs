@@ -78,6 +78,18 @@ impl Fixture {
         .await;
     }
 
+    /// The stored defaultLocale and defaultTimeZone, NULL for `None`.
+    pub async fn set_org_locale(&self, org: i64, locale: Option<&str>, time_zone: Option<&str>) {
+        let (l, t) = (
+            locale.map_or("NULL".into(), quote),
+            time_zone.map_or("NULL".into(), quote),
+        );
+        self.exec(&format!(
+            r#"UPDATE "Organization" SET "defaultLocale" = {l}, "defaultTimeZone" = {t} WHERE id = {org}"#
+        ))
+        .await;
+    }
+
     /// The raw `settings` text, or NULL.
     pub async fn set_org_settings(&self, org: i64, raw: Option<&str>) {
         let v = raw.map_or("NULL".into(), quote);

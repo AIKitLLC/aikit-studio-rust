@@ -8,7 +8,7 @@ use organization::domain::lineage::OrgNode;
 use organization::domain::org::OrgView;
 use organization::domain::role::MemberRole;
 use organization::domain::views::{MemberView, UserView};
-use organization::port::{ListMembersQuery, OrgReadStore, StoreError};
+use organization::port::{ListMembersQuery, OrgReadStore, StoreError, StoredLocale};
 
 #[derive(Default)]
 pub struct MemoryStore {
@@ -16,6 +16,7 @@ pub struct MemoryStore {
     pub members: Vec<MemberView>,
     pub names: HashMap<i64, String>,
     pub settings: HashMap<i64, String>,
+    pub locales: HashMap<i64, (Option<String>, Option<String>)>,
 }
 
 impl MemoryStore {
@@ -180,6 +181,11 @@ impl OrgReadStore for MemoryStore {
 
     async fn slug_taken(&self, slug: &str) -> Result<bool, StoreError> {
         Ok(self.live().any(|o| o.slug == slug))
+    }
+
+    async fn org_locale_defaults(&self, org_id: i64) -> Result<Option<StoredLocale>, StoreError> {
+        let live = self.live().any(|o| o.id == org_id);
+        Ok(live.then(|| self.locales.get(&org_id).cloned().unwrap_or((None, None))))
     }
 
     async fn orgs_by_ids_path_order(&self, ids: &[i64]) -> Result<Vec<OrgView>, StoreError> {

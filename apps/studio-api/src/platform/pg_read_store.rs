@@ -9,7 +9,7 @@ use organization::domain::lineage::OrgNode;
 use organization::domain::org::OrgView;
 use organization::domain::role::MemberRole;
 use organization::domain::views::{MemberView, UserView};
-use organization::port::{ListMembersQuery, OrgReadStore, StoreError};
+use organization::port::{ListMembersQuery, OrgReadStore, StoreError, StoredLocale};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PgReadStore;
@@ -94,6 +94,12 @@ fn ids_of(rows: Vec<db::Row>) -> Result<Vec<i64>, StoreError> {
     rows.into_iter()
         .map(|r| r.try_get::<i64>("id").map_err(err))
         .collect()
+}
+
+#[derive(db::FromRow)]
+struct LocaleRow {
+    locale: Option<String>,
+    time_zone: Option<String>,
 }
 
 #[derive(db::FromRow)]
@@ -285,6 +291,17 @@ impl OrgReadStore for PgReadStore {
         .await
         .map_err(err)?;
         Ok(!rows.is_empty())
+    }
+
+    async fn org_locale_defaults(&self, org_id: i64) -> Result<Option<StoredLocale>, StoreError> {
+        let row = db::query!(
+            r#"SELECT "defaultLocale" AS locale, "defaultTimeZone" AS time_zone
+               FROM "Organization" WHERE id = {org_id} AND "isDeleted" = 0"#
+        )
+        .select_one_as::<LocaleRow>()
+        .await
+        .map_err(err)?;
+        Ok(row.map(|r| (r.locale, r.time_zone)))
     }
 
     // Byte order (COLLATE "C"), because D1 sorts text with SQLite's BINARY collation.

@@ -86,6 +86,11 @@ struct OrgWire {
     deleted_at: Option<String>,
     created_at: String,
     updated_at: String,
+    // Absent from a Worker built before W1-c2: read as not set.
+    #[serde(default)]
+    default_locale: Option<String>,
+    #[serde(default)]
+    default_time_zone: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -130,6 +135,8 @@ impl From<OrgWire> for OrgRow {
             deleted_at: w.deleted_at,
             created_at: w.created_at,
             updated_at: w.updated_at,
+            default_locale: w.default_locale,
+            default_time_zone: w.default_time_zone,
         }
     }
 }

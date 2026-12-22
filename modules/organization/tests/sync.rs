@@ -33,6 +33,8 @@ fn org(id: i64, ms: i64) -> OrgRow {
         deleted_at: None,
         created_at: "2026-12-01T00:00:00.000Z".into(),
         updated_at: "2026-12-01T00:00:00.000Z".into(),
+        default_locale: None,
+        default_time_zone: None,
     }
 }
 

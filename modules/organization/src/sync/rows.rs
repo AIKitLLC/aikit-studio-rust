@@ -18,6 +18,9 @@ pub struct OrgRow {
     pub deleted_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    /// LOC-05 and TIME-03 defaults as stored (W1-c2); checked on read, not on copy.
+    pub default_locale: Option<String>,
+    pub default_time_zone: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

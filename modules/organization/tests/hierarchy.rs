@@ -3,7 +3,7 @@
 
 mod support;
 
-use organization::app::{hierarchy, slug};
+use organization::app::{hierarchy, locale, slug};
 use organization::domain::errors::ReadError;
 use support::MemoryStore;
 
@@ -107,4 +107,22 @@ async fn slug_reads_follow_the_id_rules() {
     // A deleted org frees its slug.
     s.set(3, "Active", true);
     assert!(slug::check_slug(&s, "org-3").await.unwrap().available);
+}
+
+#[tokio::test]
+async fn locale_defaults_read_after_the_access_check() {
+    let mut s = store();
+    s.locales
+        .insert(2, (Some("en".into()), Some("asia/saigon".into())));
+    s.locales
+        .insert(4, (Some("fr".into()), Some("+07:00".into())));
+    let d = locale::locale_defaults(&s, 2, 20).await.unwrap();
+    assert_eq!(
+        (d.locale.as_deref(), d.time_zone.as_deref()),
+        (Some("en"), Some("asia/saigon"))
+    );
+    let d = locale::locale_defaults(&s, 4, 10).await.unwrap();
+    assert_eq!((d.locale, d.time_zone), (None, None));
+    let e = locale::locale_defaults(&s, 2, 30).await.unwrap_err();
+    assert!(matches!(e, ReadError::OrganizationNotFound(2)));
 }

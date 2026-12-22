@@ -20,6 +20,8 @@ thiserror = "2"
 tokio = { version = "=1.54.2", features = ["macros", "rt-multi-thread", "time"] }
 jsonwebtoken = { version = "=12.0.0" }
 reqwest = { version = "=0.13.5", default-features = false, features = ["json"] }
+# Read on crates.io 2026-12-22 12:36 UTC. Case-insensitive names, as Intl.DateTimeFormat accepts.
+chrono-tz = { version = "=0.10.4", features = ["case-insensitive"] }
 
 [profile.dev]
 debug = "line-tables-only"

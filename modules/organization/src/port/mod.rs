@@ -3,4 +3,4 @@
 
 mod read_store;
 
-pub use read_store::{ListMembersQuery, OrgReadStore, StoreError};
+pub use read_store::{ListMembersQuery, OrgReadStore, StoreError, StoredLocale};
