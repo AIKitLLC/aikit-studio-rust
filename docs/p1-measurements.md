@@ -26,3 +26,21 @@ Old Worker under the load tool (50 RPS, `wrangler dev --local`): 1,457 of 1,500 
 workerd RSS 384 MB. Not comparable: wrangler's local dev server is not a performance runtime
 (lumilink-be tests/contract/README.md says one local worker degrades under a long run). Do not
 quote it as old-vs-new; compare on real Cloudflare vs real Laravel Cloud instead.
+
+## W1-a: org hierarchy reads (2026-12-22, same machine)
+
+WHY measured again: the four reads return whole org rows and build a tree, so they cost more
+than the member list. Same caveat: local Postgres, so latency is a floor.
+
+| What | Result | How |
+|---|---|---|
+| Contract tests, both backends | 24/24 (14 member + 10 hierarchy), three runs each, ~12:00 UTC | `cargo test -p contract-tests --test ct_hierarchy --test ct_members` |
+| Old vs new on every D1 org | 1992/2072 identical bytes (key order kept); 80 same status and code, message differs only in V8's JSON.parse text; 0 other diffs; 235 orgs x 4 reads x owner, first member, outsider | contract-tests/tools/diff_hierarchy.py, copier on `org-sync:watch` |
+| Copier after migration 3 | watermark reset, 235 orgs with every new column in 299 ms | `studio-api org-sync:pull` |
+| p95, GET tree of 21 orgs | 3.17 ms at 50 RPS (750 req), 1.95 ms at 200 RPS (3000 req), 0 errors | `READ=tree` load tool, release build |
+| RSS | 22.9 MB at start, 25.3 MB peak (VmHWM) after both runs | /proc/<pid>/status |
+
+Old-Worker behavior measured the same day (it decides the new code, not a guess): ids pass
+`z.coerce.number()` in zod v4, so NaN and both infinities are 400 with the issues as JSON
+text in `error.message`; a fraction is cut toward zero ("1.9" reads org 1); ids up to
+9007199254740991 read normally, larger ones answer 500.

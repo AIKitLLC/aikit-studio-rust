@@ -3,7 +3,7 @@
 
 use laravel::prelude::*;
 
-use crate::http::handlers::members;
+use crate::http::handlers::{hierarchy, members};
 
 pub fn routes(route: &mut Router) {
     route.get("/v1/organizations/{org_id}/members", members::index);
@@ -11,4 +11,11 @@ pub fn routes(route: &mut Router) {
         "/v1/organizations/{org_id}/members/{member_id}",
         members::show,
     );
+    route.get("/v1/organizations/{org_id}/ancestors", hierarchy::ancestors);
+    route.get("/v1/organizations/{org_id}/children", hierarchy::children);
+    route.get(
+        "/v1/organizations/{org_id}/descendants",
+        hierarchy::descendants,
+    );
+    route.get("/v1/organizations/{org_id}/tree", hierarchy::tree);
 }

@@ -52,7 +52,7 @@ impl Fixture {
     /// An Active TEAM org under `parent`, rooted at `owner`.
     pub async fn org(&self, parent: Option<i64>, owner: i64) -> i64 {
         match self {
-            Self::Pg(f) => f.org(parent).await,
+            Self::Pg(f) => f.org(parent, owner).await,
             Self::D1(f) => f.org(parent, owner).await,
         }
     }
@@ -60,6 +60,35 @@ impl Fixture {
     pub async fn set_org_status(&self, org: i64, status: &str) {
         let sql = format!(r#"UPDATE "Organization" SET status = '{status}' WHERE id = {org}"#);
         self.exec(&sql).await;
+    }
+
+    pub async fn set_org_name(&self, org: i64, name: &str) {
+        let name = quote(name);
+        self.exec(&format!(
+            r#"UPDATE "Organization" SET name = {name} WHERE id = {org}"#
+        ))
+        .await;
+    }
+
+    /// The raw `settings` text, or NULL.
+    pub async fn set_org_settings(&self, org: i64, raw: Option<&str>) {
+        let v = raw.map_or("NULL".into(), quote);
+        self.exec(&format!(
+            r#"UPDATE "Organization" SET settings = {v} WHERE id = {org}"#
+        ))
+        .await;
+    }
+
+    /// Soft delete, as softDeleteOrganization writes it.
+    pub async fn delete_org(&self, org: i64) {
+        let now = match self {
+            Self::Pg(_) => "now()",
+            Self::D1(_) => "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+        };
+        self.exec(&format!(
+            r#"UPDATE "Organization" SET "isDeleted" = 1, "deletedAt" = {now} WHERE id = {org}"#
+        ))
+        .await;
     }
 
     pub async fn member(&self, org: i64, user: i64, role: &str) -> i64 {
@@ -80,7 +109,7 @@ impl Fixture {
         .await;
     }
 
-    async fn exec(&self, sql: &str) {
+    pub async fn exec(&self, sql: &str) {
         match self {
             Self::Pg(f) => f.exec(sql).await,
             Self::D1(f) => {
@@ -88,4 +117,9 @@ impl Fixture {
             }
         }
     }
+}
+
+/// A SQL string literal; both SQLite and Postgres double a quote inside one.
+fn quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
 }

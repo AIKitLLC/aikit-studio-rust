@@ -8,7 +8,9 @@
 const MS = (col: string) => `CAST(ROUND((julianday(${col}) - 2440587.5) * 86400000) AS INTEGER)`;
 const ISO = (col: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', ${col})`;
 
-const ORG_COLS = `id, parentId, path, status, isDeleted, kind, ${MS("updatedAt")} AS updatedMs`;
+const ORG_COLS = `id, parentId, path, status, isDeleted, kind, ${MS("updatedAt")} AS updatedMs,
+  publicId, name, slug, rootOwnerId, settings, ${ISO("deletedAt")} AS deletedAt,
+  ${ISO("createdAt")} AS createdAt, ${ISO("updatedAt")} AS updatedAt`;
 const MEMBER_COLS = `id, organizationId, userId, role, isRootOwner, ${ISO("joinedAt")} AS joinedAt,
   ${ISO("deletedAt")} AS deletedAt, ${ISO("createdAt")} AS createdAt, ${ISO("updatedAt")} AS updatedAt,
   ${MS("updatedAt")} AS updatedMs`;

@@ -78,3 +78,69 @@ impl<'a> From<&'a MemberPage> for PageWire<'a> {
         }
     }
 }
+
+/// OrganizationResponseDto as `PrismaOrganizationQueryService.mapToDto` builds it (7732475):
+/// settings merged with defaults, depth from the path, businessActivities always empty.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrgWire<'a> {
+    pub id: i64,
+    pub public_id: &'a str,
+    pub name: &'a str,
+    pub slug: &'a str,
+    pub root_owner_id: i64,
+    pub parent_id: Option<i64>,
+    pub path: &'a str,
+    pub depth: usize,
+    pub status: &'a str,
+    pub settings: serde_json::Value,
+    pub is_deleted: bool,
+    pub deleted_at: Option<&'a str>,
+    pub created_at: &'a str,
+    pub updated_at: &'a str,
+    pub business_activities: [(); 0],
+}
+
+impl<'a> OrgWire<'a> {
+    /// `None` when the stored settings are not JSON (the old code throws there).
+    pub fn new(o: &'a organization::domain::org::OrgView) -> Option<Self> {
+        Some(Self {
+            id: o.id,
+            public_id: &o.public_id,
+            name: &o.name,
+            slug: &o.slug,
+            root_owner_id: o.root_owner_id,
+            parent_id: o.parent_id,
+            path: &o.path,
+            depth: o.depth(),
+            status: &o.status,
+            settings: crate::http::org_settings::shape(o.settings.as_deref())?,
+            is_deleted: o.is_deleted,
+            deleted_at: o.deleted_at.as_deref(),
+            created_at: &o.created_at,
+            updated_at: &o.updated_at,
+            business_activities: [],
+        })
+    }
+}
+
+/// OrganizationHierarchyDto: the org's fields, then `children`.
+#[derive(Serialize)]
+pub struct TreeWire<'a> {
+    #[serde(flatten)]
+    pub org: OrgWire<'a>,
+    pub children: Vec<TreeWire<'a>>,
+}
+
+impl<'a> TreeWire<'a> {
+    pub fn new(t: &'a organization::domain::org::OrgTree) -> Option<Self> {
+        Some(Self {
+            org: OrgWire::new(&t.org)?,
+            children: t
+                .children
+                .iter()
+                .map(TreeWire::new)
+                .collect::<Option<_>>()?,
+        })
+    }
+}

@@ -9,6 +9,7 @@ description = "AI Kit Studio organization domain: roles, org lineage, member rea
 
 [dependencies]
 serde = { workspace = true }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

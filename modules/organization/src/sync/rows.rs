@@ -9,6 +9,15 @@ pub struct OrgRow {
     pub is_deleted: i64,
     pub kind: String,
     pub updated_ms: i64,
+    /// Columns the hierarchy reads return (W1). `settings` is D1's JSON text as stored.
+    pub public_id: String,
+    pub name: String,
+    pub slug: String,
+    pub root_owner_id: i64,
+    pub settings: Option<String>,
+    pub deleted_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

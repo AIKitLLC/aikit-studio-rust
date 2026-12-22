@@ -4,7 +4,7 @@
 use organization::domain::role::MemberRole;
 use organization::port::ListMembersQuery;
 
-use super::js_number::positive_int;
+use super::js_number::{js_number, positive_int};
 
 /// One zod-style validation issue. Only `path` and `message` are kept: the parity tests check
 /// the status and `success:false`, not zod's exact wording.
@@ -21,6 +21,47 @@ pub fn path_id(raw: &str, name: &'static str) -> Result<i64, Issue> {
     positive_int(raw, None).ok_or(Issue {
         path: name,
         message: BAD_INT,
+    })
+}
+
+/// What `z.coerce.number()` alone (the hierarchy routes, organization.schemas.ts) hands on.
+/// Measured on the old Worker (lumilink-be 7732475, 2026-12-22): "1.9" reads org 1, "0.5" is
+/// not found, 9007199254740991 is not found, 9007199254740992 and up answer 500.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LooseId {
+    /// The id Prisma queries with: the number cut toward zero. Zero and negatives match no row.
+    Id(i64),
+    /// Past `Number.MAX_SAFE_INTEGER`: Prisma throws and the old handler answers 500.
+    PrismaRejects,
+}
+
+/// zod v4 refuses NaN and both infinities; `received` is how zod names the value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotANumber {
+    pub path: &'static str,
+    pub received: &'static str,
+}
+
+const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+
+/// `z.coerce.number()` with no `.int()` or `.positive()`.
+pub fn loose_id(raw: &str, name: &'static str) -> Result<LooseId, NotANumber> {
+    let bad = |received| NotANumber {
+        path: name,
+        received,
+    };
+    let n = js_number(raw).ok_or(bad("NaN"))?;
+    if n == f64::INFINITY {
+        return Err(bad("Infinity"));
+    }
+    if n == f64::NEG_INFINITY {
+        return Err(bad("-Infinity"));
+    }
+    let t = n.trunc();
+    Ok(if t.abs() > MAX_SAFE {
+        LooseId::PrismaRejects
+    } else {
+        LooseId::Id(t as i64)
     })
 }
 
@@ -109,5 +150,28 @@ mod tests {
         assert_eq!(path_id("12", "orgId"), Ok(12));
         assert!(path_id("abc", "orgId").is_err());
         assert!(path_id("0", "orgId").is_err());
+    }
+
+    #[test]
+    fn loose_id_matches_the_old_worker() {
+        assert_eq!(loose_id("12", "id"), Ok(LooseId::Id(12)));
+        assert_eq!(loose_id("-3", "id"), Ok(LooseId::Id(-3)));
+        assert_eq!(loose_id("1.9", "id"), Ok(LooseId::Id(1)));
+        assert_eq!(loose_id("0.5", "id"), Ok(LooseId::Id(0)));
+        assert_eq!(loose_id("0x1", "id"), Ok(LooseId::Id(1)));
+        assert_eq!(loose_id("4294967296", "id"), Ok(LooseId::Id(4_294_967_296)));
+        assert_eq!(
+            loose_id("9007199254740991", "id"),
+            Ok(LooseId::Id(9_007_199_254_740_991))
+        );
+        assert_eq!(
+            loose_id("9007199254740992", "id"),
+            Ok(LooseId::PrismaRejects)
+        );
+        assert_eq!(loose_id("1e16", "id"), Ok(LooseId::PrismaRejects));
+        let received = |raw| loose_id(raw, "id").unwrap_err().received;
+        assert_eq!(received("abc"), "NaN");
+        assert_eq!(received("1e400"), "Infinity");
+        assert_eq!(received("-Infinity"), "-Infinity");
     }
 }

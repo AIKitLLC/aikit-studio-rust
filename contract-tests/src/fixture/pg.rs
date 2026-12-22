@@ -61,8 +61,11 @@ impl PgFixture {
         id
     }
 
-    pub async fn org(&self, parent: Option<i64>) -> i64 {
+    /// The columns the copier writes since migration 3 (W1): name and slug are unique per run,
+    /// as on D1; the timestamps are the copier's ISO values.
+    pub async fn org(&self, parent: Option<i64>, owner: i64) -> i64 {
         let id = self.id();
+        let slug = super::unique("contract-org").to_lowercase();
         let path = match parent {
             None => format!("/{id}"),
             Some(p) => {
@@ -76,9 +79,11 @@ impl PgFixture {
         };
         self.db
             .execute(
-                r#"INSERT INTO "Organization"(id, "parentId", path, status, "isDeleted", kind, "updatedAt")
-                   VALUES ($1, $2, $3, 'Active', 0, 'TEAM', now())"#,
-                &[&id, &parent, &path],
+                r#"INSERT INTO "Organization"(id, "parentId", path, status, "isDeleted", kind, "updatedAt",
+                       "publicId", name, slug, "rootOwnerId", "createdAt", "updatedIso")
+                   VALUES ($1, $2, $3, 'Active', 0, 'TEAM', now(),
+                       md5(random()::text), $4, $4, $5, clock_timestamp(), clock_timestamp())"#,
+                &[&id, &parent, &path, &slug, &owner],
             )
             .await
             .expect("insert org");

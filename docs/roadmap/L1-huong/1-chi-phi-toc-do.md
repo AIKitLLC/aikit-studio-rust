@@ -24,9 +24,9 @@ Lời anh 1/12: "optimize project tối da và cache hit". Hướng này chuyể
 - [ ] Liệt kê bảng D1 mà 28 GET còn lại đọc (organization, invitation, join request, business activity, role permission, domain, audit log, pinned, recent, plan)
 - [ ] Mở rộng bộ chép cho các bảng đó, reconcile, chạy lại ST
 - [ ] Contract test cho từng GET, xanh trên bản cũ trước
-- [ ] Port theo nhóm: cây org (ancestors, children, descendants, tree), slug, quyền, invitation, join request, business activity
+- [ ] Port theo nhóm: cây org (ancestors, children, descendants, tree), slug, quyền, invitation, join request, business activity (đang làm: cây org xong 22/12, 4/28)
 - [ ] GET org theo id: chờ chỗ ghi recent org (ADR-003 #3)
-- [ ] Diff cũ và mới trên dữ liệu thật, đo p95 và RAM
+- [ ] Diff cũ và mới trên dữ liệu thật, đo p95 và RAM (đang làm: cây org 1992/2072 giống hệt, p95 tree 3,17 ms, 22/12)
 - [ ] Chạy lại `tools/roadmap/gen.py`, cập nhật STATUS.md
 
 ### W2 · 04/01 đến 22/01/2027 (ước tính)

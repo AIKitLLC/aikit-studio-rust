@@ -23,7 +23,7 @@ hmac = "=0.13.0"
 sha2 = "=0.11.3"
 jsonwebtoken = { workspace = true, features = ["rust_crypto"] }
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
 tokio = { workspace = true }
 
 [dev-dependencies]

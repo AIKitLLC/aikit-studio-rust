@@ -54,12 +54,32 @@ impl SyncSink for PgSyncSink {
                 r.kind.as_str(),
                 r.updated_ms,
             );
+            let (public_id, name, slug, owner, settings) = (
+                r.public_id.as_str(),
+                r.name.as_str(),
+                r.slug.as_str(),
+                r.root_owner_id,
+                r.settings.as_deref(),
+            );
+            let (deleted_at, created_at, updated_at) = (
+                r.deleted_at.as_deref(),
+                r.created_at.as_str(),
+                r.updated_at.as_str(),
+            );
+            // "updatedAt" keeps the watermark ms (julianday-normalized); "updatedIso" is the
+            // wire value, as the Worker formatted it.
             db::query!(
-                r#"INSERT INTO "Organization" (id, "parentId", path, status, "isDeleted", kind, "updatedAt", "copiedAt")
-                   VALUES ({id}, {parent}, {path}, {status}, {deleted}, {kind}, to_timestamp({ms}::double precision / 1000), now())
+                r#"INSERT INTO "Organization" (id, "parentId", path, status, "isDeleted", kind, "updatedAt",
+                     "publicId", name, slug, "rootOwnerId", settings, "deletedAt", "createdAt", "updatedIso", "copiedAt")
+                   VALUES ({id}, {parent}, {path}, {status}, {deleted}, {kind}, to_timestamp({ms}::double precision / 1000),
+                     {public_id}, {name}, {slug}, {owner}, {settings}, {deleted_at}::timestamptz,
+                     {created_at}::timestamptz, {updated_at}::timestamptz, now())
                    ON CONFLICT (id) DO UPDATE SET "parentId" = EXCLUDED."parentId", path = EXCLUDED.path,
                      status = EXCLUDED.status, "isDeleted" = EXCLUDED."isDeleted", kind = EXCLUDED.kind,
-                     "updatedAt" = EXCLUDED."updatedAt", "copiedAt" = now()
+                     "updatedAt" = EXCLUDED."updatedAt", "publicId" = EXCLUDED."publicId", name = EXCLUDED.name,
+                     slug = EXCLUDED.slug, "rootOwnerId" = EXCLUDED."rootOwnerId", settings = EXCLUDED.settings,
+                     "deletedAt" = EXCLUDED."deletedAt", "createdAt" = EXCLUDED."createdAt",
+                     "updatedIso" = EXCLUDED."updatedIso", "copiedAt" = now()
                    WHERE "Organization"."updatedAt" <= EXCLUDED."updatedAt""#
             )
             .statement()

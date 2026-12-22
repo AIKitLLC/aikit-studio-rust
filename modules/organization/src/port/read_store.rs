@@ -1,4 +1,5 @@
 use crate::domain::lineage::OrgNode;
+use crate::domain::org::OrgView;
 use crate::domain::role::MemberRole;
 use crate::domain::views::MemberView;
 
@@ -52,4 +53,29 @@ pub trait OrgReadStore {
         &self,
         member_id: i64,
     ) -> impl Future<Output = Result<Option<MemberView>, StoreError>> + Send;
+
+    /// One org by id, not soft-deleted (getOrganizationById with includeDeleted false).
+    fn org_by_id(
+        &self,
+        org_id: i64,
+    ) -> impl Future<Output = Result<Option<OrgView>, StoreError>> + Send;
+
+    /// Not deleted orgs with these ids, in byte order of `path` (getAncestors).
+    fn orgs_by_ids_path_order(
+        &self,
+        ids: &[i64],
+    ) -> impl Future<Output = Result<Vec<OrgView>, StoreError>> + Send;
+
+    /// Not deleted direct children, in byte order of `name`, then id (getChildren).
+    fn org_children(
+        &self,
+        parent_id: i64,
+    ) -> impl Future<Output = Result<Vec<OrgView>, StoreError>> + Send;
+
+    /// Not deleted orgs whose path starts with `path + "/"`, in byte order of `path`
+    /// (getDescendants).
+    fn org_descendants(
+        &self,
+        path: &str,
+    ) -> impl Future<Output = Result<Vec<OrgView>, StoreError>> + Send;
 }

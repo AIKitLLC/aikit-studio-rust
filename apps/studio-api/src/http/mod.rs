@@ -6,5 +6,6 @@ pub mod error;
 pub mod freshness;
 pub mod handlers;
 pub mod js_number;
+pub mod org_settings;
 pub mod params;
 pub mod wire;

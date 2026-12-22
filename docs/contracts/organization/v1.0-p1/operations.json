@@ -30,7 +30,8 @@
         "ct_m12",
         "ct_m13",
         "ct_m14"
-      ]
+      ],
+      "note": "Known gap found 2026-12-22: a 400 here still sends zod's older {error:{issues,name}}; the old Worker now sends zod v4 {error:{name,message:<issues as JSON text>}}. Own fix, next slice."
     },
     {
       "id": "getMember",
@@ -42,7 +43,8 @@
       "ct": [
         "ct_m06",
         "ct_m08"
-      ]
+      ],
+      "note": "Known gap found 2026-12-22: a 400 here still sends zod's older {error:{issues,name}}; the old Worker now sends zod v4 {error:{name,message:<issues as JSON text>}}. Own fix, next slice."
     },
     {
       "id": "getOrganization",
@@ -64,6 +66,75 @@
       "path": "/api/v1/organizations/{orgId}/members/{memberId}",
       "served_by": "old",
       "note": "dark in v1.1; not started."
+    },
+    {
+      "id": "getOrganizationAncestors",
+      "method": "GET",
+      "path": "/api/v1/organizations/{id}/ancestors",
+      "served_by": "new",
+      "wire": "parity",
+      "ok": "200 {data:Organization[]} path order",
+      "ct": [
+        "ct_h01",
+        "ct_h04",
+        "ct_h05",
+        "ct_h06"
+      ],
+      "note": "Known gap: an ORG_INVALID_SETTINGS message ends with V8's JSON.parse text, which the new side leaves out (status and code match). Measured on the old Worker 2026-12-22."
+    },
+    {
+      "id": "getOrganizationChildren",
+      "method": "GET",
+      "path": "/api/v1/organizations/{id}/children",
+      "served_by": "new",
+      "wire": "parity",
+      "ok": "200 {data:Organization[]} name byte order",
+      "ct": [
+        "ct_h02",
+        "ct_h03",
+        "ct_h04",
+        "ct_h05",
+        "ct_h06",
+        "ct_h07",
+        "ct_h08",
+        "ct_h09",
+        "ct_h10"
+      ],
+      "note": "Known gap: an ORG_INVALID_SETTINGS message ends with V8's JSON.parse text, which the new side leaves out (status and code match). Measured on the old Worker 2026-12-22."
+    },
+    {
+      "id": "getOrganizationDescendants",
+      "method": "GET",
+      "path": "/api/v1/organizations/{id}/descendants",
+      "served_by": "new",
+      "wire": "parity",
+      "ok": "200 {data:Organization[]} path byte order",
+      "ct": [
+        "ct_h01",
+        "ct_h04",
+        "ct_h05",
+        "ct_h06",
+        "ct_h08"
+      ],
+      "note": "Known gap: an ORG_INVALID_SETTINGS message ends with V8's JSON.parse text, which the new side leaves out (status and code match). Measured on the old Worker 2026-12-22."
+    },
+    {
+      "id": "getOrganizationTree",
+      "method": "GET",
+      "path": "/api/v1/organizations/{id}/tree",
+      "served_by": "new",
+      "wire": "parity",
+      "ok": "200 {data:OrganizationHierarchy}",
+      "ct": [
+        "ct_h01",
+        "ct_h03",
+        "ct_h04",
+        "ct_h05",
+        "ct_h06",
+        "ct_h08",
+        "ct_h10"
+      ],
+      "note": "Known gap: an ORG_INVALID_SETTINGS message ends with V8's JSON.parse text, which the new side leaves out (status and code match). Measured on the old Worker 2026-12-22."
     }
   ]
 }

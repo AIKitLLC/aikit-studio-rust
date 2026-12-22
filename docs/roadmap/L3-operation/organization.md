@@ -16,15 +16,15 @@ WHY: mỗi dòng là một operation của bản cũ. Tick khi bản mới phụ
 - [ ] `GET /api/v1/organizations/check-slug` · W1
 - [ ] `GET /api/v1/organizations/slug/{slug}` · W1
 - [ ] `GET /api/v1/organizations/{id}` · W1 · đang ở: old · giữ ở bản cũ: handler cũ còn ghi dữ liệu (xem operations.json)
-- [ ] `GET /api/v1/organizations/{id}/ancestors` · W1
+- [x] `GET /api/v1/organizations/{id}/ancestors` · W1 · đang ở: new · test: ct_h01, ct_h04, ct_h05, ct_h06
 - [ ] `GET /api/v1/organizations/{id}/audit-logs` · W1
-- [ ] `GET /api/v1/organizations/{id}/children` · W1
-- [ ] `GET /api/v1/organizations/{id}/descendants` · W1
+- [x] `GET /api/v1/organizations/{id}/children` · W1 · đang ở: new · test: ct_h02, ct_h03, ct_h04, ct_h05, ct_h06, ct_h07, ct_h08, ct_h09, ct_h10
+- [x] `GET /api/v1/organizations/{id}/descendants` · W1 · đang ở: new · test: ct_h01, ct_h04, ct_h05, ct_h06, ct_h08
 - [ ] `GET /api/v1/organizations/{id}/domains` · W1
 - [ ] `GET /api/v1/organizations/{id}/locale-defaults` · W1
 - [ ] `GET /api/v1/organizations/{id}/management-permissions` · W1
 - [ ] `GET /api/v1/organizations/{id}/permissions-matrix` · W1
-- [ ] `GET /api/v1/organizations/{id}/tree` · W1
+- [x] `GET /api/v1/organizations/{id}/tree` · W1 · đang ở: new · test: ct_h01, ct_h03, ct_h04, ct_h05, ct_h06, ct_h08, ct_h10
 - [ ] `GET /api/v1/organizations/{orgId}/invitations` · W1
 - [x] `GET /api/v1/organizations/{orgId}/members` · W1 · đang ở: new · test: ct_m01, ct_m02, ct_m03, ct_m04, ct_m05, ct_m06, ct_m07, ct_m09, ct_m10, ct_m11, ct_m12, ct_m13, ct_m14
 - [x] `GET /api/v1/organizations/{orgId}/members/{memberId}` · W1 · đang ở: new · test: ct_m06, ct_m08

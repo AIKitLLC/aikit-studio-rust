@@ -1,6 +1,11 @@
 //! In-memory `OrgReadStore` for the use-case tests. Mirrors the SQL adapter's filters.
+// Each test binary uses a different part of this shared store.
+#![allow(dead_code)]
+
+use std::collections::HashMap;
 
 use organization::domain::lineage::OrgNode;
+use organization::domain::org::OrgView;
 use organization::domain::role::MemberRole;
 use organization::domain::views::{MemberView, UserView};
 use organization::port::{ListMembersQuery, OrgReadStore, StoreError};
@@ -9,6 +14,8 @@ use organization::port::{ListMembersQuery, OrgReadStore, StoreError};
 pub struct MemoryStore {
     pub orgs: Vec<(OrgNode, String)>,
     pub members: Vec<MemberView>,
+    pub names: HashMap<i64, String>,
+    pub settings: HashMap<i64, String>,
 }
 
 impl MemoryStore {
@@ -22,6 +29,53 @@ impl MemoryStore {
         };
         self.orgs.push((node, path.into()));
         self
+    }
+
+    pub fn named(&mut self, id: i64, name: &str) -> &mut Self {
+        self.names.insert(id, name.into());
+        self
+    }
+
+    pub fn settings(&mut self, id: i64, raw: &str) -> &mut Self {
+        self.settings.insert(id, raw.into());
+        self
+    }
+
+    pub fn set(&mut self, id: i64, status: &str, deleted: bool) -> &mut Self {
+        for (n, _) in self.orgs.iter_mut().filter(|(n, _)| n.id == id) {
+            n.status = status.into();
+            n.is_deleted = i64::from(deleted);
+        }
+        self
+    }
+
+    fn view(&self, n: &OrgNode, path: &str) -> OrgView {
+        OrgView {
+            id: n.id,
+            public_id: format!("pub-{}", n.id),
+            name: self
+                .names
+                .get(&n.id)
+                .cloned()
+                .unwrap_or(format!("org{}", n.id)),
+            slug: format!("org-{}", n.id),
+            root_owner_id: 1,
+            parent_id: n.parent_id,
+            path: path.into(),
+            status: n.status.clone(),
+            settings: self.settings.get(&n.id).cloned(),
+            is_deleted: n.is_deleted != 0,
+            deleted_at: None,
+            created_at: "2026-12-01T00:00:00.000Z".into(),
+            updated_at: "2026-12-01T00:00:00.000Z".into(),
+        }
+    }
+
+    fn live(&self) -> impl Iterator<Item = OrgView> + '_ {
+        self.orgs
+            .iter()
+            .filter(|(n, _)| n.is_deleted == 0)
+            .map(|(n, p)| self.view(n, p))
     }
 
     pub fn member(&mut self, id: i64, org: i64, user: i64, role: &str) -> &mut Self {
@@ -114,5 +168,39 @@ impl OrgReadStore for MemoryStore {
             .iter()
             .find(|m| m.id == member_id && m.deleted_at.is_none())
             .cloned())
+    }
+
+    async fn org_by_id(&self, org_id: i64) -> Result<Option<OrgView>, StoreError> {
+        Ok(self.live().find(|o| o.id == org_id))
+    }
+
+    async fn orgs_by_ids_path_order(&self, ids: &[i64]) -> Result<Vec<OrgView>, StoreError> {
+        let mut v: Vec<OrgView> = self.live().filter(|o| ids.contains(&o.id)).collect();
+        v.sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
+        Ok(v)
+    }
+
+    async fn org_children(&self, parent_id: i64) -> Result<Vec<OrgView>, StoreError> {
+        let mut v: Vec<OrgView> = self
+            .live()
+            .filter(|o| o.parent_id == Some(parent_id))
+            .collect();
+        v.sort_by(|a, b| {
+            a.name
+                .as_bytes()
+                .cmp(b.name.as_bytes())
+                .then(a.id.cmp(&b.id))
+        });
+        Ok(v)
+    }
+
+    async fn org_descendants(&self, path: &str) -> Result<Vec<OrgView>, StoreError> {
+        let prefix = format!("{path}/");
+        let mut v: Vec<OrgView> = self
+            .live()
+            .filter(|o| o.path.starts_with(&prefix))
+            .collect();
+        v.sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
+        Ok(v)
     }
 }

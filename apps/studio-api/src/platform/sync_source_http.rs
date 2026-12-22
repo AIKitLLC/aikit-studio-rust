@@ -78,6 +78,14 @@ struct OrgWire {
     is_deleted: i64,
     kind: String,
     updated_ms: i64,
+    public_id: String,
+    name: String,
+    slug: String,
+    root_owner_id: i64,
+    settings: Option<String>,
+    deleted_at: Option<String>,
+    created_at: String,
+    updated_at: String,
 }
 
 #[derive(Deserialize)]
@@ -114,6 +122,14 @@ impl From<OrgWire> for OrgRow {
             is_deleted: w.is_deleted,
             kind: w.kind,
             updated_ms: w.updated_ms,
+            public_id: w.public_id,
+            name: w.name,
+            slug: w.slug,
+            root_owner_id: w.root_owner_id,
+            settings: w.settings,
+            deleted_at: w.deleted_at,
+            created_at: w.created_at,
+            updated_at: w.updated_at,
         }
     }
 }

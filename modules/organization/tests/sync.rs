@@ -25,6 +25,14 @@ fn org(id: i64, ms: i64) -> OrgRow {
         is_deleted: 0,
         kind: "TEAM".into(),
         updated_ms: ms,
+        public_id: format!("pub-{id}"),
+        name: format!("org{id}"),
+        slug: format!("org-{id}"),
+        root_owner_id: 1,
+        settings: None,
+        deleted_at: None,
+        created_at: "2026-12-01T00:00:00.000Z".into(),
+        updated_at: "2026-12-01T00:00:00.000Z".into(),
     }
 }
 

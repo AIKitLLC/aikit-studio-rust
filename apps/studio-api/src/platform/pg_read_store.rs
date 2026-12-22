@@ -6,6 +6,7 @@
 
 use laravel::db;
 use organization::domain::lineage::OrgNode;
+use organization::domain::org::OrgView;
 use organization::domain::role::MemberRole;
 use organization::domain::views::{MemberView, UserView};
 use organization::port::{ListMembersQuery, OrgReadStore, StoreError};
@@ -24,6 +25,75 @@ struct OrgRow {
     status: String,
     is_deleted: i16,
     kind: String,
+}
+
+/// One org with every column the hierarchy reads return. COALESCE covers rows copied before
+/// migration 3, until the next pull recopies them (that migration resets the watermark).
+#[derive(db::FromRow)]
+struct OrgFull {
+    id: i64,
+    public_id: String,
+    name: String,
+    slug: String,
+    root_owner_id: i64,
+    parent_id: Option<i64>,
+    path: String,
+    status: String,
+    settings: Option<String>,
+    is_deleted: i16,
+    deleted_at: Option<String>,
+    created_at: String,
+    updated_at: String,
+}
+
+impl From<OrgFull> for OrgView {
+    fn from(r: OrgFull) -> Self {
+        OrgView {
+            id: r.id,
+            public_id: r.public_id,
+            name: r.name,
+            slug: r.slug,
+            root_owner_id: r.root_owner_id,
+            parent_id: r.parent_id,
+            path: r.path,
+            status: r.status,
+            settings: r.settings,
+            is_deleted: r.is_deleted != 0,
+            deleted_at: r.deleted_at,
+            created_at: r.created_at,
+            updated_at: r.updated_at,
+        }
+    }
+}
+
+/// Every hierarchy column of these orgs, deleted or not, timestamps as `Date.toISOString()`
+/// writes them. Callers pick the ids and the order with a small query first (`ordered_ids`).
+async fn full_by_ids(ids: &[i64]) -> Result<Vec<OrgView>, StoreError> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let wanted = ids.to_vec();
+    let rows = db::query!(
+        r#"SELECT id, COALESCE("publicId", '') AS public_id, COALESCE(name, '') AS name,
+                  COALESCE(slug, '') AS slug, COALESCE("rootOwnerId", 0) AS root_owner_id,
+                  "parentId" AS parent_id, path, status, settings, "isDeleted" AS is_deleted,
+                  to_char("deletedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS deleted_at,
+                  COALESCE(to_char("createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), '') AS created_at,
+                  COALESCE(to_char("updatedIso" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), '') AS updated_at
+           FROM "Organization" WHERE id IN ({...wanted})"#
+    )
+    .select_as::<OrgFull>()
+    .await
+    .map_err(err)?;
+    let mut by_id: std::collections::HashMap<i64, OrgView> =
+        rows.into_iter().map(|r| (r.id, OrgView::from(r))).collect();
+    Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
+}
+
+fn ids_of(rows: Vec<db::Row>) -> Result<Vec<i64>, StoreError> {
+    rows.into_iter()
+        .map(|r| r.try_get::<i64>("id").map_err(err))
+        .collect()
 }
 
 #[derive(db::FromRow)]
@@ -182,5 +252,53 @@ impl OrgReadStore for PgReadStore {
         .await
         .map_err(err)?;
         Ok(row.map(MemberView::from))
+    }
+
+    async fn org_by_id(&self, org_id: i64) -> Result<Option<OrgView>, StoreError> {
+        let rows =
+            db::query!(r#"SELECT id FROM "Organization" WHERE id = {org_id} AND "isDeleted" = 0"#)
+                .select()
+                .await
+                .map_err(err)?;
+        Ok(full_by_ids(&ids_of(rows)?).await?.into_iter().next())
+    }
+
+    // Byte order (COLLATE "C"), because D1 sorts text with SQLite's BINARY collation.
+    async fn orgs_by_ids_path_order(&self, ids: &[i64]) -> Result<Vec<OrgView>, StoreError> {
+        let ids = ids.to_vec();
+        let rows = db::query!(
+            r#"SELECT id FROM "Organization" WHERE id IN ({...ids}) AND "isDeleted" = 0
+               ORDER BY path COLLATE "C" ASC, id ASC"#
+        )
+        .select()
+        .await
+        .map_err(err)?;
+        full_by_ids(&ids_of(rows)?).await
+    }
+
+    async fn org_children(&self, parent_id: i64) -> Result<Vec<OrgView>, StoreError> {
+        let rows = db::query!(
+            r#"SELECT id FROM "Organization" WHERE "parentId" = {parent_id} AND "isDeleted" = 0
+               ORDER BY name COLLATE "C" ASC, id ASC"#
+        )
+        .select()
+        .await
+        .map_err(err)?;
+        full_by_ids(&ids_of(rows)?).await
+    }
+
+    // Prisma `startsWith` on D1 is a LIKE prefix; paths hold digits and "/" only, so an exact
+    // prefix compare selects the same rows.
+    async fn org_descendants(&self, path: &str) -> Result<Vec<OrgView>, StoreError> {
+        let prefix = format!("{path}/");
+        let n = prefix.chars().count() as i32;
+        let rows = db::query!(
+            r#"SELECT id FROM "Organization" WHERE left(path, {n}) = {prefix} AND "isDeleted" = 0
+               ORDER BY path COLLATE "C" ASC, id ASC"#
+        )
+        .select()
+        .await
+        .map_err(err)?;
+        full_by_ids(&ids_of(rows)?).await
     }
 }

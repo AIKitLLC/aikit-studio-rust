@@ -2,8 +2,9 @@
 
 mod access;
 mod get_member;
+pub mod hierarchy;
 mod list_members;
 
-pub use access::effective_role_in;
+pub use access::{effective_role_in, effective_role_with};
 pub use get_member::get_member;
 pub use list_members::list_members;

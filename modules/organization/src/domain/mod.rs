@@ -2,5 +2,6 @@
 
 pub mod errors;
 pub mod lineage;
+pub mod org;
 pub mod role;
 pub mod views;

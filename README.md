@@ -34,7 +34,7 @@ cargo run -p studio-api -- migrate
 cargo run -p studio-api                                 # serves http://127.0.0.1:8000
 cargo test -p organization -p studio-api                # rules and parsing
 BACKEND=new BASE_URL=http://127.0.0.1:8000 DATABASE_URL=postgres://postgres@127.0.0.1/studio_api \
-  JWT_SECRET=<same as .env> cargo test -p contract-tests --test ct_members
+  JWT_SECRET=<same as .env> cargo test -p contract-tests --test ct_members --test ct_hierarchy
 ```
 Old Worker (parity): in a lumilink-be checkout run `pnpm install`, `pnpm exec prisma generate`, then
 `LUMILINK_BE=$PWD pnpm exec tsx <this repo>/contract-tests/tools/boot-old-worker.ts`, and run the suite
@@ -50,7 +50,8 @@ target dir is fine. Upstream draft: docs/roadmap/L1-huong/oss-drafts.md.
 `workers/organization-read-sync` is a read-only Worker on the old D1 (signed requests).
 `studio-api org-sync:watch` pulls every 15 s, `org-sync:reconcile` runs nightly, both from
 `apps/studio-api` (they read its `.env`: ORG_SYNC_URL, ORG_SYNC_HMAC_KEY).
-`contract-tests/tools/diff_old_new.py` compares old and new answers on the same rows.
+`contract-tests/tools/diff_old_new.py` (member reads) and `diff_hierarchy.py` (org tree reads)
+compare old and new answers on the same rows.
 
 ## Status vs target
 See docs/STATUS.md (Vietnamese) for where each part stands, and docs/roadmap/ for the checklist and

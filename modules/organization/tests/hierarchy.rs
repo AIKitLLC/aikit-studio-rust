@@ -1,0 +1,93 @@
+//! The hierarchy reads against the in-memory store: access as OrgReadAccessService decides
+//! it, and the order the old Prisma queries return.
+
+mod support;
+
+use organization::app::hierarchy;
+use organization::domain::errors::ReadError;
+use support::MemoryStore;
+
+/// 1 (root) > 2 > 4, 1 > 3; user 10 is ADMIN of 1, user 20 MEMBER of 2, user 30 of nothing.
+fn store() -> MemoryStore {
+    let mut s = MemoryStore::default();
+    s.org(1, None, "/1")
+        .org(2, Some(1), "/1/2")
+        .org(3, Some(1), "/1/3")
+        .org(4, Some(2), "/1/2/4")
+        .named(2, "beta")
+        .named(3, "Alpha")
+        .member(1, 1, 10, "ADMIN")
+        .member(2, 2, 20, "MEMBER");
+    s
+}
+
+#[tokio::test]
+async fn member_reads_own_org_and_inherited_admin_reads_child() {
+    let s = store();
+    let a = hierarchy::ancestors(&s, 2, 20).await.unwrap();
+    assert_eq!(a.iter().map(|o| o.id).collect::<Vec<_>>(), vec![1]);
+    let d = hierarchy::descendants(&s, 2, 10).await.unwrap();
+    assert_eq!(d.iter().map(|o| o.id).collect::<Vec<_>>(), vec![4]);
+}
+
+#[tokio::test]
+async fn children_sort_by_name_bytes() {
+    let s = store();
+    let c = hierarchy::children(&s, 1, 10).await.unwrap();
+    // "Alpha" < "beta" in byte order (uppercase first), as SQLite's BINARY collation sorts.
+    assert_eq!(c.iter().map(|o| o.id).collect::<Vec<_>>(), vec![3, 2]);
+}
+
+#[tokio::test]
+async fn tree_nests_descendants() {
+    let s = store();
+    let t = hierarchy::tree(&s, 1, 10).await.unwrap();
+    assert_eq!(t.org.id, 1);
+    assert_eq!(
+        t.children.iter().map(|c| c.org.id).collect::<Vec<_>>(),
+        vec![2, 3]
+    );
+    assert_eq!(t.children[0].children[0].org.id, 4);
+}
+
+#[tokio::test]
+async fn outsider_and_member_of_child_get_not_found() {
+    let s = store();
+    assert_eq!(
+        hierarchy::tree(&s, 1, 30).await,
+        Err(ReadError::OrganizationNotFound(1))
+    );
+    // A MEMBER of org 2 inherits nothing upward.
+    assert_eq!(
+        hierarchy::children(&s, 1, 20).await,
+        Err(ReadError::OrganizationNotFound(1))
+    );
+}
+
+#[tokio::test]
+async fn inactive_target_is_readable_deleted_is_not() {
+    let mut s = store();
+    s.set(2, "Inactive", false);
+    assert!(hierarchy::ancestors(&s, 2, 20).await.is_ok());
+    s.set(2, "Active", true);
+    assert_eq!(
+        hierarchy::ancestors(&s, 2, 20).await,
+        Err(ReadError::OrganizationNotFound(2))
+    );
+    // A deleted org drops out of its parent's lists.
+    assert_eq!(hierarchy::children(&s, 1, 10).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn bad_settings_fail_before_the_role_check() {
+    let mut s = store();
+    s.settings(3, "{not json");
+    // mapToDto runs inside the lookup, so even an outsider gets the settings error, not 404.
+    let e = hierarchy::children(&s, 3, 30).await.unwrap_err();
+    assert!(matches!(e, ReadError::InvalidSettings(_)));
+    // One bad row in a list fails the whole read; "" and NULL read as defaults.
+    let e = hierarchy::children(&s, 1, 10).await.unwrap_err();
+    assert!(matches!(e, ReadError::InvalidSettings(_)));
+    s.settings(3, "");
+    assert_eq!(hierarchy::children(&s, 1, 10).await.unwrap().len(), 2);
+}

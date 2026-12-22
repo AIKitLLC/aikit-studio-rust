@@ -13,6 +13,9 @@ pub enum ReadError {
     OrganizationNotFound(i64),
     #[error("Member not found")]
     MemberNotFound,
+    /// InvalidSettingsError: a stored settings value is not JSON (400 in the old routes).
+    #[error("Invalid organization settings: Failed to parse organization settings: {0}")]
+    InvalidSettings(String),
     #[error("storage failed: {0}")]
     Store(String),
 }
@@ -37,6 +40,12 @@ impl ReadError {
                 status: 404,
                 code: Some("MEMBER_NOT_FOUND"),
                 message: "Member not found in this organization",
+            },
+            // The old message ends with V8's JSON.parse text, which no other parser can copy.
+            Self::InvalidSettings(_) => WireError {
+                status: 400,
+                code: Some("ORG_INVALID_SETTINGS"),
+                message: "Invalid organization settings: Failed to parse organization settings",
             },
             Self::Store(_) => WireError {
                 status: 500,
