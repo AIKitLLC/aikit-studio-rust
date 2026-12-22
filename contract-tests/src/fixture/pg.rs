@@ -80,9 +80,10 @@ impl PgFixture {
         self.db
             .execute(
                 r#"INSERT INTO "Organization"(id, "parentId", path, status, "isDeleted", kind, "updatedAt",
-                       "publicId", name, slug, "rootOwnerId", "createdAt", "updatedIso")
+                       "publicId", name, slug, "rootOwnerId", "createdAt", "updatedIso", "createdAtRaw")
                    VALUES ($1, $2, $3, 'Active', 0, 'TEAM', now(),
-                       md5(random()::text), $4, $4, $5, clock_timestamp(), clock_timestamp())"#,
+                       md5(random()::text), $4, $4, $5, clock_timestamp(), clock_timestamp(),
+                       to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))"#,
                 &[&id, &parent, &path, &slug, &owner],
             )
             .await

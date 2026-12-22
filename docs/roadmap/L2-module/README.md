@@ -4,11 +4,11 @@
 
 WHY: chia việc viết lại theo module của bản cũ, thứ tự theo điểm có trọng số, để mỗi đợt (wave) ra một bằng chứng đo được.
 
-Đếm từ lumilink-be `7732475`: 597 operation, bản mới chạy 10. Sinh bởi `tools/roadmap/gen.py`, đừng sửa tay; đổi điểm trong `docs/roadmap/plan.json` rồi chạy lại.
+Đếm từ lumilink-be `7732475`: 597 operation, bản mới chạy 11. Sinh bởi `tools/roadmap/gen.py`, đừng sửa tay; đổi điểm trong `docs/roadmap/plan.json` rồi chạy lại.
 
 | Wave | Module | Điểm | Đọc | Ghi | Đã chạy | Khung thời gian |
 |---|---|---|---|---|---|---|
-| W1 | [organization](organization.md) | 77 | 30 | 39 | 10 | 22/12/2026 đến 02/01/2027 (ước tính) |
+| W1 | [organization](organization.md) | 77 | 30 | 39 | 11 | 22/12/2026 đến 02/01/2027 (ước tính) |
 | W2 | [system-workflow](system-workflow.md) | 74 | 1 | 1 | 0 | 04/01 đến 22/01/2027 (ước tính) |
 | W2 | [usage](usage.md) | 74 | 3 | 2 | 0 | 04/01 đến 22/01/2027 (ước tính) |
 | W2 | [work-item](work-item.md) | 73 | 6 | 8 | 0 | 04/01 đến 22/01/2027 (ước tính) |

@@ -99,6 +99,31 @@ impl Fixture {
         .await;
     }
 
+    /// `kind` (TEAM, AGENT, SYSTEM...).
+    pub async fn set_org_kind(&self, org: i64, kind: &str) {
+        let kind = quote(kind);
+        self.exec(&format!(
+            r#"UPDATE "Organization" SET kind = {kind} WHERE id = {org}"#
+        ))
+        .await;
+    }
+
+    /// The stored createdAt text, in either of D1's two forms ("2026-11-07 16:49:23" or
+    /// "2026-11-06T23:44:16.342+00:00"). The read copy keeps the parsed time and the text.
+    pub async fn set_org_created(&self, org: i64, raw: &str) {
+        let v = quote(raw);
+        let sql = match self {
+            Self::Pg(_) => format!(
+                r#"UPDATE "Organization" SET "createdAt" = ({v}::timestamp AT TIME ZONE 'UTC'),
+                     "createdAtRaw" = {v} WHERE id = {org}"#
+            ),
+            Self::D1(_) => {
+                format!(r#"UPDATE "Organization" SET "createdAt" = {v} WHERE id = {org}"#)
+            }
+        };
+        self.exec(&sql).await;
+    }
+
     /// Soft delete, as softDeleteOrganization writes it.
     pub async fn delete_org(&self, org: i64) {
         let now = match self {

@@ -43,7 +43,7 @@ pub async fn assert_can_read<S: OrgReadStore>(
 }
 
 /// mapToDto runs parseSettings on every row it returns, so one bad row fails the whole read.
-fn checked(orgs: &[OrgView]) -> Result<(), ReadError> {
+pub(crate) fn checked(orgs: &[OrgView]) -> Result<(), ReadError> {
     match orgs.iter().find_map(OrgView::settings_error) {
         Some(reason) => Err(ReadError::InvalidSettings(reason)),
         None => Ok(()),

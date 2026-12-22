@@ -1,3 +1,4 @@
+use crate::domain::accessible::{DescendantNode, DirectRole};
 use crate::domain::lineage::OrgNode;
 use crate::domain::org::OrgView;
 use crate::domain::role::MemberRole;
@@ -16,6 +17,25 @@ pub struct ListMembersQuery {
     pub search: Option<String>,
     pub page: u64,
     pub limit: u64,
+}
+
+/// One page of GET /organizations (getOrganizations, scoped branch), filters already reduced
+/// to what SQL needs (domain/org_list.rs).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrgListScope {
+    pub user_id: i64,
+    /// Orgs from `findAccessibleUserOrgRoles`; a live direct membership also qualifies.
+    pub accessible: Vec<i64>,
+    pub status: Option<&'static str>,
+    /// `%text%`, wildcards escaped with `\`, ASCII lower case; matched on name or slug.
+    pub search: Option<String>,
+    /// `Some(None)`: a parentId filter that no whole id can match.
+    pub parent: Option<Option<i64>>,
+    pub root_only: bool,
+    pub include_deleted: bool,
+    /// `None`: every row (a negative LIMIT).
+    pub limit: Option<i64>,
+    pub offset: i64,
 }
 
 /// `(defaultLocale, defaultTimeZone)` as D1 stores them.
@@ -97,4 +117,23 @@ pub trait OrgReadStore {
         &self,
         org_id: i64,
     ) -> impl Future<Output = Result<Option<StoredLocale>, StoreError>> + Send;
+
+    /// The user's live memberships with a known role in not deleted, Active, non-SYSTEM orgs
+    /// (the first query of findAccessibleUserOrgRoles).
+    fn direct_roles(
+        &self,
+        user_id: i64,
+    ) -> impl Future<Output = Result<Vec<DirectRole>, StoreError>> + Send;
+
+    /// Non-SYSTEM orgs whose path starts with one of these paths plus "/" (its second query).
+    fn descendant_nodes(
+        &self,
+        paths: &[String],
+    ) -> impl Future<Output = Result<Vec<DescendantNode>, StoreError>> + Send;
+
+    /// One page of the org list, newest first by D1's createdAt text, and the total.
+    fn list_orgs(
+        &self,
+        scope: &OrgListScope,
+    ) -> impl Future<Output = Result<(Vec<OrgView>, u64), StoreError>> + Send;
 }

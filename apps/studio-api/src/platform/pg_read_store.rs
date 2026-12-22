@@ -5,11 +5,14 @@
 //! the wire matches the old backend without a date library here.
 
 use laravel::db;
+use organization::domain::accessible::{DescendantNode, DirectRole};
 use organization::domain::lineage::OrgNode;
 use organization::domain::org::OrgView;
 use organization::domain::role::MemberRole;
 use organization::domain::views::{MemberView, UserView};
-use organization::port::{ListMembersQuery, OrgReadStore, StoreError, StoredLocale};
+use organization::port::{ListMembersQuery, OrgListScope, OrgReadStore, StoreError, StoredLocale};
+
+use super::pg_org_list;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PgReadStore;
@@ -341,5 +344,18 @@ impl OrgReadStore for PgReadStore {
         .await
         .map_err(err)?;
         full_by_ids(&ids_of(rows)?).await
+    }
+
+    async fn direct_roles(&self, user_id: i64) -> Result<Vec<DirectRole>, StoreError> {
+        pg_org_list::direct_roles(user_id).await
+    }
+
+    async fn descendant_nodes(&self, paths: &[String]) -> Result<Vec<DescendantNode>, StoreError> {
+        pg_org_list::descendant_nodes(paths).await
+    }
+
+    async fn list_orgs(&self, scope: &OrgListScope) -> Result<(Vec<OrgView>, u64), StoreError> {
+        let (ids, total) = pg_org_list::page_ids(scope).await?;
+        Ok((full_by_ids(&ids).await?, total))
     }
 }

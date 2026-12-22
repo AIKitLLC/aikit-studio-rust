@@ -91,6 +91,9 @@ struct OrgWire {
     default_locale: Option<String>,
     #[serde(default)]
     default_time_zone: Option<String>,
+    // Absent from a Worker built before W1-c4: the list then sorts that row last.
+    #[serde(default)]
+    created_at_raw: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -137,6 +140,7 @@ impl From<OrgWire> for OrgRow {
             updated_at: w.updated_at,
             default_locale: w.default_locale,
             default_time_zone: w.default_time_zone,
+            created_at_raw: w.created_at_raw,
         }
     }
 }

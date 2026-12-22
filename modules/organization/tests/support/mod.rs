@@ -4,11 +4,12 @@
 
 use std::collections::HashMap;
 
+use organization::domain::accessible::{DescendantNode, DirectRole};
 use organization::domain::lineage::OrgNode;
 use organization::domain::org::OrgView;
 use organization::domain::role::MemberRole;
 use organization::domain::views::{MemberView, UserView};
-use organization::port::{ListMembersQuery, OrgReadStore, StoreError, StoredLocale};
+use organization::port::{ListMembersQuery, OrgListScope, OrgReadStore, StoreError, StoredLocale};
 
 #[derive(Default)]
 pub struct MemoryStore {
@@ -46,6 +47,13 @@ impl MemoryStore {
         for (n, _) in self.orgs.iter_mut().filter(|(n, _)| n.id == id) {
             n.status = status.into();
             n.is_deleted = i64::from(deleted);
+        }
+        self
+    }
+
+    pub fn kind(&mut self, id: i64, kind: &str) -> &mut Self {
+        for (n, _) in self.orgs.iter_mut().filter(|(n, _)| n.id == id) {
+            n.kind = kind.into();
         }
         self
     }
@@ -216,5 +224,67 @@ impl OrgReadStore for MemoryStore {
             .collect();
         v.sort_by(|a, b| a.path.as_bytes().cmp(b.path.as_bytes()));
         Ok(v)
+    }
+
+    async fn direct_roles(&self, user_id: i64) -> Result<Vec<DirectRole>, StoreError> {
+        Ok(self
+            .members
+            .iter()
+            .filter(|m| m.user_id == user_id && m.deleted_at.is_none())
+            .filter_map(|m| {
+                let (n, path) = self.orgs.iter().find(|(n, _)| n.id == m.organization_id)?;
+                let usable = n.is_deleted == 0 && n.status == "Active" && n.kind != "SYSTEM";
+                Some(DirectRole {
+                    organization_id: n.id,
+                    role: MemberRole::parse(&m.role).filter(|_| usable)?,
+                    parent_id: n.parent_id,
+                    path: path.clone(),
+                })
+            })
+            .collect())
+    }
+
+    async fn descendant_nodes(&self, paths: &[String]) -> Result<Vec<DescendantNode>, StoreError> {
+        Ok(self
+            .orgs
+            .iter()
+            .filter(|(n, p)| {
+                n.kind != "SYSTEM" && paths.iter().any(|a| p.starts_with(&format!("{a}/")))
+            })
+            .map(|(n, _)| DescendantNode {
+                id: n.id,
+                parent_id: n.parent_id,
+                status: n.status.clone(),
+                is_deleted: n.is_deleted,
+            })
+            .collect())
+    }
+
+    /// Same createdAt for every org here, so the order is id ascending; search unsupported.
+    async fn list_orgs(&self, s: &OrgListScope) -> Result<(Vec<OrgView>, u64), StoreError> {
+        let member = |id: i64| {
+            self.members.iter().any(|m| {
+                m.organization_id == id && m.user_id == s.user_id && m.deleted_at.is_none()
+            })
+        };
+        let mut v: Vec<OrgView> = self
+            .orgs
+            .iter()
+            .filter(|(n, _)| n.kind != "AGENT" && n.kind != "SYSTEM")
+            .filter(|(n, _)| s.accessible.contains(&n.id) || member(n.id))
+            .filter(|(n, _)| s.include_deleted || n.is_deleted == 0)
+            .filter(|(n, _)| s.status.is_none_or(|st| n.status == st))
+            .filter(|(n, _)| s.parent.is_none_or(|p| p.is_some() && n.parent_id == p))
+            .filter(|(n, _)| !s.root_only || n.parent_id.is_none())
+            .map(|(n, p)| self.view(n, p))
+            .collect();
+        v.sort_by_key(|o| o.id);
+        let total = v.len() as u64;
+        let page = v
+            .into_iter()
+            .skip(s.offset as usize)
+            .take(s.limit.map_or(usize::MAX, |l| l as usize))
+            .collect();
+        Ok((page, total))
     }
 }

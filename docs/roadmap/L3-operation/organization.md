@@ -12,7 +12,7 @@ WHY: mỗi dòng là một operation của bản cũ. Tick khi bản mới phụ
 - [ ] `GET /api/v1/business-activities/metadata` · W1
 - [ ] `GET /api/v1/business-activities/{id}` · W1
 - [ ] `GET /api/v1/join-requests/suggestions` · W1
-- [ ] `GET /api/v1/organizations` · W1
+- [x] `GET /api/v1/organizations` · W1 · đang ở: new · test: ct_ol01, ct_ol02, ct_ol03, ct_ol04, ct_ol05
 - [x] `GET /api/v1/organizations/check-slug` · W1 · đang ở: new · test: ct_s01, ct_s02
 - [x] `GET /api/v1/organizations/slug/{slug}` · W1 · đang ở: new · test: ct_s03, ct_s04
 - [ ] `GET /api/v1/organizations/{id}` · W1 · đang ở: old · giữ ở bản cũ: handler cũ còn ghi dữ liệu (xem operations.json)

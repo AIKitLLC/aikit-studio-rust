@@ -40,6 +40,11 @@ pub enum ZodIssue {
     },
     /// `z.string().min(n)`.
     StringTooShort { path: &'static str, min: u32 },
+    /// `z.enum(values)` on a value outside it, or on a repeated key.
+    NotAnOption {
+        path: &'static str,
+        values: &'static [&'static str],
+    },
 }
 
 impl ZodIssue {
@@ -112,6 +117,15 @@ impl ZodIssue {
                 "inclusive": true,
                 "path": [path],
                 "message": format!("Too small: expected string to have >={min} characters"),
+            }),
+            Self::NotAnOption { path, values } => json!({
+                "code": "invalid_value",
+                "values": values,
+                "path": [path],
+                "message": format!(
+                    "Invalid option: expected one of {}",
+                    values.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>().join("|")
+                ),
             }),
         }
     }

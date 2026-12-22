@@ -52,8 +52,8 @@ target dir is fine. Upstream draft: docs/roadmap/L1-huong/oss-drafts.md.
 `apps/studio-api` (they read its `.env`: ORG_SYNC_URL, ORG_SYNC_HMAC_KEY).
 `contract-tests/tools/diff_old_new.py` (member reads) and `diff_hierarchy.py` (org tree reads)
 compare old and new answers on the same rows; `diff_time_zones.py` checks the stored time zone
-rule against Intl on the old Worker. The sync Worker's query gained columns on Dec 22 (W1); its
-deployed copy is unchanged until Ops deploys it.
+rule against Intl on the old Worker. The sync Worker's query gained columns on Dec 22 (W1, and createdAtRaw for the org list in
+W1-c4); its deployed copy is unchanged until Ops deploys it.
 
 ## Status vs target
 See docs/STATUS.md (Vietnamese) for where each part stands, and docs/roadmap/ for the checklist and

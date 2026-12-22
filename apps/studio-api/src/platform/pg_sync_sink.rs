@@ -67,21 +67,23 @@ impl SyncSink for PgSyncSink {
                 r.updated_at.as_str(),
             );
             let (locale, time_zone) = (r.default_locale.as_deref(), r.default_time_zone.as_deref());
+            let created_raw = r.created_at_raw.as_deref();
             // "updatedAt" keeps the watermark ms (julianday-normalized); "updatedIso" is the
             // wire value, as the Worker formatted it.
             db::query!(
                 r#"INSERT INTO "Organization" (id, "parentId", path, status, "isDeleted", kind, "updatedAt",
-                     "publicId", name, slug, "rootOwnerId", settings, "deletedAt", "createdAt", "updatedIso", "defaultLocale", "defaultTimeZone", "copiedAt")
+                     "publicId", name, slug, "rootOwnerId", settings, "deletedAt", "createdAt", "updatedIso", "defaultLocale", "defaultTimeZone", "createdAtRaw", "copiedAt")
                    VALUES ({id}, {parent}, {path}, {status}, {deleted}, {kind}, to_timestamp({ms}::double precision / 1000),
                      {public_id}, {name}, {slug}, {owner}, {settings}, {deleted_at}::timestamptz,
-                     {created_at}::timestamptz, {updated_at}::timestamptz, {locale}, {time_zone}, now())
+                     {created_at}::timestamptz, {updated_at}::timestamptz, {locale}, {time_zone}, {created_raw}, now())
                    ON CONFLICT (id) DO UPDATE SET "parentId" = EXCLUDED."parentId", path = EXCLUDED.path,
                      status = EXCLUDED.status, "isDeleted" = EXCLUDED."isDeleted", kind = EXCLUDED.kind,
                      "updatedAt" = EXCLUDED."updatedAt", "publicId" = EXCLUDED."publicId", name = EXCLUDED.name,
                      slug = EXCLUDED.slug, "rootOwnerId" = EXCLUDED."rootOwnerId", settings = EXCLUDED.settings,
                      "deletedAt" = EXCLUDED."deletedAt", "createdAt" = EXCLUDED."createdAt",
                      "updatedIso" = EXCLUDED."updatedIso", "defaultLocale" = EXCLUDED."defaultLocale",
-                     "defaultTimeZone" = EXCLUDED."defaultTimeZone", "copiedAt" = now()
+                     "defaultTimeZone" = EXCLUDED."defaultTimeZone",
+                     "createdAtRaw" = EXCLUDED."createdAtRaw", "copiedAt" = now()
                    WHERE "Organization"."updatedAt" <= EXCLUDED."updatedAt""#
             )
             .statement()

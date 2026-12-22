@@ -16,8 +16,13 @@ const LOCAL_COOKIE: &str = "studio_session";
 /// A caller who passed the session check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SessionUser {
-    /// `Number(userId)`. A non-integer id passes the old check but matches no row, so it is
-    /// kept as `None`: every org then reads as not found, as in the old backend.
+    /// `Number(userId)` when it is a whole number, else `None`: every org then reads as not
+    /// found and the org list is empty.
+    ///
+    /// Known gap, measured on the old Worker 2026-12-22: it reads a fraction below 2^53 as
+    /// its integer part ("1.5" acts as user 1), and answers 500 at its first lookup
+    /// for an id of 2^53 or more. Left as is: only the old backend's own signer mints these
+    /// tokens, and it writes integer ids (scored in docs/p1-measurements.md).
     pub user_id: Option<i64>,
 }
 

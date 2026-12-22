@@ -4,13 +4,17 @@
 // "2026-12-19 13:01:54" (both seen on local D1, lumilink-be 7732475). Text order between the two
 // is wrong, so updatedAt is compared as epoch ms via julianday(), and every timestamp is sent as
 // strftime ISO with a Z, which Postgres reads without a time zone guess.
+//
+// createdAtRaw: the org list sorts by createdAt DESC on the stored text (both forms side by
+// side), so the copy keeps that text too (W1-c4). Prod holds only text there (read 2026-12-22).
 
 const MS = (col: string) => `CAST(ROUND((julianday(${col}) - 2440587.5) * 86400000) AS INTEGER)`;
 const ISO = (col: string) => `strftime('%Y-%m-%dT%H:%M:%fZ', ${col})`;
 
 const ORG_COLS = `id, parentId, path, status, isDeleted, kind, ${MS("updatedAt")} AS updatedMs,
   publicId, name, slug, rootOwnerId, settings, ${ISO("deletedAt")} AS deletedAt,
-  ${ISO("createdAt")} AS createdAt, ${ISO("updatedAt")} AS updatedAt, defaultLocale, defaultTimeZone`;
+  ${ISO("createdAt")} AS createdAt, ${ISO("updatedAt")} AS updatedAt, defaultLocale, defaultTimeZone,
+  CAST(createdAt AS TEXT) AS createdAtRaw`;
 const MEMBER_COLS = `id, organizationId, userId, role, isRootOwner, ${ISO("joinedAt")} AS joinedAt,
   ${ISO("deletedAt")} AS deletedAt, ${ISO("createdAt")} AS createdAt, ${ISO("updatedAt")} AS updatedAt,
   ${MS("updatedAt")} AS updatedMs`;

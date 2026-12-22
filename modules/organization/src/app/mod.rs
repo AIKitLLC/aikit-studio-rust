@@ -4,6 +4,7 @@ mod access;
 mod get_member;
 pub mod hierarchy;
 mod list_members;
+pub mod list_orgs;
 pub mod locale;
 pub mod permissions;
 pub mod slug;

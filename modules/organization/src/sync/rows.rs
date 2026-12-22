@@ -21,6 +21,8 @@ pub struct OrgRow {
     /// LOC-05 and TIME-03 defaults as stored (W1-c2); checked on read, not on copy.
     pub default_locale: Option<String>,
     pub default_time_zone: Option<String>,
+    /// `createdAt` as D1 stores the text; the org list sorts on it (W1-c4).
+    pub created_at_raw: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

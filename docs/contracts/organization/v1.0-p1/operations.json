@@ -192,6 +192,22 @@
         "ct_p02"
       ],
       "note": "Reads the org and the caller's effective role only; the 28 actions are a fixed table (domain/permissions.rs). Id rule differs from the tree reads: the old use case looks the role up with the raw id, so a fraction answers 404 (1.0 answers as 1). Same known gap as the tree reads for ORG_INVALID_SETTINGS text."
+    },
+    {
+      "id": "listOrganizations",
+      "method": "GET",
+      "path": "/api/v1/organizations",
+      "served_by": "new",
+      "wire": "parity",
+      "ok": "200 {data:Organization[],total,page,limit,totalPages} (not wrapped twice)",
+      "ct": [
+        "ct_ol01",
+        "ct_ol02",
+        "ct_ol03",
+        "ct_ol04",
+        "ct_ol05"
+      ],
+      "note": "Scoped to the caller: orgs reachable through findAccessibleUserOrgRoles or a live direct membership, AGENT and SYSTEM never. Sorted by D1's createdAt text DESC (prod keeps two text forms; the copy keeps the raw text, migration 5), ties by id. page/limit are JS numbers with no range check: LIMIT/OFFSET that is not a whole i64 answers 500, a negative LIMIT returns every row. search is LIKE on name or slug, A-Z folded only. Known gap shared with every route: a userId claim that is not a whole number (see auth.rs)."
     }
   ]
 }

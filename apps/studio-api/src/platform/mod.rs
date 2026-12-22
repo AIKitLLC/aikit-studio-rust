@@ -1,6 +1,7 @@
 //! Adapters to the outside world: the Postgres read model, the copier's two ends, the clock.
 
 pub mod clock;
+mod pg_org_list;
 mod pg_read_store;
 mod pg_sync_sink;
 mod sync_source_http;

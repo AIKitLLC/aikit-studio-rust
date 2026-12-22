@@ -3,9 +3,10 @@
 
 use laravel::prelude::*;
 
-use crate::http::handlers::{hierarchy, locale, members, permissions, slug};
+use crate::http::handlers::{hierarchy, locale, members, org_list, permissions, slug};
 
 pub fn routes(route: &mut Router) {
+    route.get("/v1/organizations", org_list::index);
     route.get("/v1/organizations/{org_id}/members", members::index);
     route.get(
         "/v1/organizations/{org_id}/members/{member_id}",
