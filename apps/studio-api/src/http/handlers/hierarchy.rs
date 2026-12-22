@@ -32,7 +32,8 @@ async fn guard(
         return Err(stale);
     }
     let org_id = match id {
-        LooseId::Id(id) => id,
+        // loadReadable checks the role on the row's own id, so a fraction reads like its whole part.
+        LooseId::Id { id, .. } => id,
         LooseId::PrismaRejects => {
             let e = ReadError::Store(format!("Prisma refuses org id {raw_id:?} (past 2^53 - 1)"));
             return Err(error::organization_error(&e));

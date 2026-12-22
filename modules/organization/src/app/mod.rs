@@ -5,6 +5,7 @@ mod get_member;
 pub mod hierarchy;
 mod list_members;
 pub mod locale;
+pub mod permissions;
 pub mod slug;
 
 pub use access::{effective_role_in, effective_role_with};

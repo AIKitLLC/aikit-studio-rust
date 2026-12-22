@@ -4,5 +4,6 @@ pub mod errors;
 pub mod lineage;
 pub mod locale;
 pub mod org;
+pub mod permissions;
 pub mod role;
 pub mod views;

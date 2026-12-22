@@ -3,7 +3,7 @@
 
 mod support;
 
-use organization::app::{hierarchy, locale, slug};
+use organization::app::{hierarchy, locale, permissions, slug};
 use organization::domain::errors::ReadError;
 use support::MemoryStore;
 
@@ -125,4 +125,27 @@ async fn locale_defaults_read_after_the_access_check() {
     assert_eq!((d.locale, d.time_zone), (None, None));
     let e = locale::locale_defaults(&s, 2, 30).await.unwrap_err();
     assert!(matches!(e, ReadError::OrganizationNotFound(2)));
+}
+
+#[tokio::test]
+async fn management_permissions_follow_the_role_and_root_owner() {
+    let s = store();
+    // The test store makes user 1 root owner of every org; user 10 is ADMIN of 1.
+    let p = permissions::management_permissions(&s, 2, true, 10)
+        .await
+        .unwrap();
+    assert!(!p.is_root_owner);
+    assert_eq!(p.user_role.as_str(), "ADMIN");
+    let member = permissions::management_permissions(&s, 2, true, 20)
+        .await
+        .unwrap();
+    assert_eq!(member.user_role.as_str(), "MEMBER");
+    let frac = permissions::management_permissions(&s, 2, false, 10)
+        .await
+        .unwrap_err();
+    assert!(matches!(frac, ReadError::OrganizationNotFound(2)));
+    let out = permissions::management_permissions(&s, 2, true, 30)
+        .await
+        .unwrap_err();
+    assert!(matches!(out, ReadError::OrganizationNotFound(2)));
 }

@@ -22,7 +22,7 @@ WHY: mỗi dòng là một operation của bản cũ. Tick khi bản mới phụ
 - [x] `GET /api/v1/organizations/{id}/descendants` · W1 · đang ở: new · test: ct_h01, ct_h04, ct_h05, ct_h06, ct_h08
 - [ ] `GET /api/v1/organizations/{id}/domains` · W1
 - [x] `GET /api/v1/organizations/{id}/locale-defaults` · W1 · đang ở: new · test: ct_l01, ct_l02, ct_l03
-- [ ] `GET /api/v1/organizations/{id}/management-permissions` · W1
+- [x] `GET /api/v1/organizations/{id}/management-permissions` · W1 · đang ở: new · test: ct_p01, ct_p02
 - [ ] `GET /api/v1/organizations/{id}/permissions-matrix` · W1
 - [x] `GET /api/v1/organizations/{id}/tree` · W1 · đang ở: new · test: ct_h01, ct_h03, ct_h04, ct_h05, ct_h06, ct_h08, ct_h10
 - [ ] `GET /api/v1/organizations/{orgId}/invitations` · W1

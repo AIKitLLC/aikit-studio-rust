@@ -179,6 +179,19 @@
         "ct_l03"
       ],
       "note": "Stored values read through fromStored. Time zone check: tz database (chrono-tz 0.10.4) plus ICU's 13 SystemV names; 1813/1813 names answered the same as the old Worker on 2026-12-22 (contract-tests/tools/diff_time_zones.py). Needs migration 4 and the sync Worker's new columns."
+    },
+    {
+      "id": "getOrgManagementPermissions",
+      "method": "GET",
+      "path": "/api/v1/organizations/{id}/management-permissions",
+      "served_by": "new",
+      "wire": "parity",
+      "ok": "200 {data:{userRole,isRootOwner,permissions[{action,label,allowed,requiresRootOwner}]}}",
+      "ct": [
+        "ct_p01",
+        "ct_p02"
+      ],
+      "note": "Reads the org and the caller's effective role only; the 28 actions are a fixed table (domain/permissions.rs). Id rule differs from the tree reads: the old use case looks the role up with the raw id, so a fraction answers 404 (1.0 answers as 1). Same known gap as the tree reads for ORG_INVALID_SETTINGS text."
     }
   ]
 }

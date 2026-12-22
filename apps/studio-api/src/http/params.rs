@@ -33,7 +33,9 @@ pub fn path_ids(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LooseId {
     /// The id Prisma queries with: the number cut toward zero. Zero and negatives match no row.
-    Id(i64),
+    /// `whole` is false when the value had a fraction: a use case that passes the raw value on
+    /// to a raw-SQL query (the role lookup) then matches nothing there.
+    Id { id: i64, whole: bool },
     /// Past `Number.MAX_SAFE_INTEGER`: Prisma throws and the old handler answers 500.
     PrismaRejects,
 }
@@ -42,11 +44,15 @@ const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
 
 /// `z.coerce.number()` with no `.int()` or `.positive()`.
 pub fn loose_id(raw: &str, name: &'static str) -> Result<LooseId, ZodIssue> {
-    let t = coerce_number(Some(raw), name)?.trunc();
+    let n = coerce_number(Some(raw), name)?;
+    let t = n.trunc();
     Ok(if t.abs() > MAX_SAFE {
         LooseId::PrismaRejects
     } else {
-        LooseId::Id(t as i64)
+        LooseId::Id {
+            id: t as i64,
+            whole: t == n,
+        }
     })
 }
 
@@ -243,15 +249,51 @@ mod tests {
 
     #[test]
     fn loose_id_matches_the_old_worker() {
-        assert_eq!(loose_id("12", "id"), Ok(LooseId::Id(12)));
-        assert_eq!(loose_id("-3", "id"), Ok(LooseId::Id(-3)));
-        assert_eq!(loose_id("1.9", "id"), Ok(LooseId::Id(1)));
-        assert_eq!(loose_id("0.5", "id"), Ok(LooseId::Id(0)));
-        assert_eq!(loose_id("0x1", "id"), Ok(LooseId::Id(1)));
-        assert_eq!(loose_id("4294967296", "id"), Ok(LooseId::Id(4_294_967_296)));
+        assert_eq!(
+            loose_id("12", "id"),
+            Ok(LooseId::Id {
+                id: 12,
+                whole: true
+            })
+        );
+        assert_eq!(
+            loose_id("-3", "id"),
+            Ok(LooseId::Id {
+                id: -3,
+                whole: true
+            })
+        );
+        assert_eq!(
+            loose_id("1.9", "id"),
+            Ok(LooseId::Id {
+                id: 1,
+                whole: false
+            })
+        );
+        assert_eq!(
+            loose_id("0.5", "id"),
+            Ok(LooseId::Id {
+                id: 0,
+                whole: false
+            })
+        );
+        assert_eq!(
+            loose_id("0x1", "id"),
+            Ok(LooseId::Id { id: 1, whole: true })
+        );
+        assert_eq!(
+            loose_id("4294967296", "id"),
+            Ok(LooseId::Id {
+                id: 4_294_967_296,
+                whole: true
+            })
+        );
         assert_eq!(
             loose_id("9007199254740991", "id"),
-            Ok(LooseId::Id(9_007_199_254_740_991))
+            Ok(LooseId::Id {
+                id: 9_007_199_254_740_991,
+                whole: true
+            })
         );
         assert_eq!(
             loose_id("9007199254740992", "id"),

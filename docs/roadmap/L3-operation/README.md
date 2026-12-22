@@ -2,11 +2,11 @@
 
 [↑ L2: module](../L2-module/README.md)
 
-Đếm từ lumilink-be `7732475`: 597 operation, bản mới chạy 9. Sinh bởi `tools/roadmap/gen.py`, đừng sửa tay; đổi điểm trong `docs/roadmap/plan.json` rồi chạy lại.
+Đếm từ lumilink-be `7732475`: 597 operation, bản mới chạy 10. Sinh bởi `tools/roadmap/gen.py`, đừng sửa tay; đổi điểm trong `docs/roadmap/plan.json` rồi chạy lại.
 
 Mỗi file liệt kê từng operation của một module, đọc trước rồi ghi:
 
-- [organization](organization.md): 69 operation, đã chạy 9
+- [organization](organization.md): 69 operation, đã chạy 10
 - [system-workflow](system-workflow.md): 2 operation, đã chạy 0
 - [usage](usage.md): 5 operation, đã chạy 0
 - [work-item](work-item.md): 14 operation, đã chạy 0

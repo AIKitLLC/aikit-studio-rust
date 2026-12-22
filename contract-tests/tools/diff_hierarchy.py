@@ -1,5 +1,6 @@
-# WHY: the contract cases build small trees; this checks the four hierarchy reads on every org
-# the old D1 holds, after `org-sync:pull` copied it. Same token, same path, old Worker (8787)
+# WHY: the contract cases build small trees; this checks per-org reads on every org the old D1
+# holds, after `org-sync:pull` copied it. Default: the four hierarchy reads; pass other read
+# names to check those instead (for example: management-permissions locale-defaults). Same token, same path, old Worker (8787)
 # vs new app (8000); bodies must match byte for byte, key order included.
 # Run with both up, the copier just run, and the fixed test secret (see diff_old_new.py).
 import base64, hashlib, hmac, json, sys, time, urllib.request
@@ -38,7 +39,7 @@ checked = same = settings_msg = 0; diffs = []; statuses = {}
 for o in orgs:
     users = {o["owner"], outsider}
     if o["id"] in first_member: users.add(first_member[o["id"]])
-    for read in ["ancestors", "children", "descendants", "tree"]:
+    for read in sys.argv[1:] or ["ancestors", "children", "descendants", "tree"]:
         path = f"/api/v1/organizations/{o['id']}/{read}"
         for uid in sorted(users):
             a, b = raw(OLD, path, uid), raw(NEW, path, uid)
