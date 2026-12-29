@@ -75,7 +75,7 @@ async fn full_by_ids(ids: &[i64]) -> Result<Vec<OrgView>, StoreError> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    let wanted = ids.to_vec();
+    let wanted = pg_org_list::pg_bigint_array(ids);
     let rows = db::query!(
         r#"SELECT id, COALESCE("publicId", '') AS public_id, COALESCE(name, '') AS name,
                   COALESCE(slug, '') AS slug, COALESCE("rootOwnerId", 0) AS root_owner_id,
@@ -83,7 +83,7 @@ async fn full_by_ids(ids: &[i64]) -> Result<Vec<OrgView>, StoreError> {
                   to_char("deletedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS deleted_at,
                   COALESCE(to_char("createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), '') AS created_at,
                   COALESCE(to_char("updatedIso" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), '') AS updated_at
-           FROM "Organization" WHERE id IN ({...wanted})"#
+           FROM "Organization" WHERE id = ANY({wanted}::bigint[])"#
     )
     .select_as::<OrgFull>()
     .await
@@ -151,10 +151,13 @@ impl OrgReadStore for PgReadStore {
     }
 
     async fn org_nodes(&self, ids: &[i64]) -> Result<Vec<OrgNode>, StoreError> {
-        let ids = ids.to_vec();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let ids = pg_org_list::pg_bigint_array(ids);
         let rows = db::query!(
             r#"SELECT id, "parentId" AS parent_id, status, "isDeleted" AS is_deleted, kind
-               FROM "Organization" WHERE id IN ({...ids})"#
+               FROM "Organization" WHERE id = ANY({ids}::bigint[])"#
         )
         .select_as::<OrgRow>()
         .await

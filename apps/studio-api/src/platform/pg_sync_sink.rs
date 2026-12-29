@@ -1,18 +1,66 @@
 //! `SyncSink` on the Postgres read model. Upserts are idempotent and never move a row back in
 //! time: an update applies only when the incoming updatedAt is not older than the stored one.
-//! WHY row by row: batches are at most 500 rows and each statement is idempotent, so a failed
-//! batch is simply read again on the next pull (the watermark is saved after the batch).
+//! WHY chunked `jsonb_to_recordset`: batches are at most 500 rows, so one statement per chunk
+//! cuts N round-trips to ceil(N / 500) while keeping a single cached prepared statement regardless
+//! of batch size (and `laravel-rust-database` 0.4.0 `Value` has no native SQL array variant).
+//! `ROWS FROM(...) WITH ORDINALITY` + `DISTINCT ON (r.id)` resolves duplicate ids inside a chunk
+//! using the exact same timestamp ordering and last-row tie-break as sequential execution.
 
 use laravel::db;
 use organization::sync::{
     ChangeTable, IdTable, MemberRow, OrgRow, SyncError, SyncSink, UserRow, Watermark,
 };
+use serde::Serialize;
+
+const BATCH_SIZE: usize = 500;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PgSyncSink;
 
 fn err(e: impl std::fmt::Display) -> SyncError {
     SyncError(e.to_string())
+}
+
+#[derive(Serialize)]
+struct OrgBatchRow<'a> {
+    id: i64,
+    parent_id: Option<i64>,
+    path: &'a str,
+    status: &'a str,
+    is_deleted: i16,
+    kind: &'a str,
+    updated_ms: i64,
+    public_id: &'a str,
+    name: &'a str,
+    slug: &'a str,
+    root_owner_id: i64,
+    settings: Option<&'a str>,
+    deleted_at: Option<&'a str>,
+    created_at: &'a str,
+    updated_at: &'a str,
+    default_locale: Option<&'a str>,
+    default_time_zone: Option<&'a str>,
+    created_at_raw: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct MemberBatchRow<'a> {
+    id: i64,
+    organization_id: i64,
+    user_id: i64,
+    role: &'a str,
+    is_root_owner: bool,
+    joined_at: &'a str,
+    deleted_at: Option<&'a str>,
+    created_at: &'a str,
+    updated_at: &'a str,
+}
+
+#[derive(Serialize)]
+struct UserBatchRow<'a> {
+    id: i64,
+    email: &'a str,
+    user_name: &'a str,
 }
 
 impl SyncSink for PgSyncSink {
@@ -44,38 +92,55 @@ impl SyncSink for PgSyncSink {
     }
 
     async fn upsert_orgs(&self, rows: &[OrgRow]) -> Result<(), SyncError> {
-        for r in rows {
-            let (id, parent, path, status, deleted, kind, ms) = (
-                r.id,
-                r.parent_id,
-                r.path.as_str(),
-                r.status.as_str(),
-                r.is_deleted as i16,
-                r.kind.as_str(),
-                r.updated_ms,
-            );
-            let (public_id, name, slug, owner, settings) = (
-                r.public_id.as_str(),
-                r.name.as_str(),
-                r.slug.as_str(),
-                r.root_owner_id,
-                r.settings.as_deref(),
-            );
-            let (deleted_at, created_at, updated_at) = (
-                r.deleted_at.as_deref(),
-                r.created_at.as_str(),
-                r.updated_at.as_str(),
-            );
-            let (locale, time_zone) = (r.default_locale.as_deref(), r.default_time_zone.as_deref());
-            let created_raw = r.created_at_raw.as_deref();
+        for chunk in rows.chunks(BATCH_SIZE) {
+            let batch: Vec<OrgBatchRow<'_>> = chunk
+                .iter()
+                .map(|r| OrgBatchRow {
+                    id: r.id,
+                    parent_id: r.parent_id,
+                    path: r.path.as_str(),
+                    status: r.status.as_str(),
+                    is_deleted: r.is_deleted as i16,
+                    kind: r.kind.as_str(),
+                    updated_ms: r.updated_ms,
+                    public_id: r.public_id.as_str(),
+                    name: r.name.as_str(),
+                    slug: r.slug.as_str(),
+                    root_owner_id: r.root_owner_id,
+                    settings: r.settings.as_deref(),
+                    deleted_at: r.deleted_at.as_deref(),
+                    created_at: r.created_at.as_str(),
+                    updated_at: r.updated_at.as_str(),
+                    default_locale: r.default_locale.as_deref(),
+                    default_time_zone: r.default_time_zone.as_deref(),
+                    created_at_raw: r.created_at_raw.as_deref(),
+                })
+                .collect();
+            let payload = serde_json::to_string(&batch).map_err(err)?;
             // "updatedAt" keeps the watermark ms (julianday-normalized); "updatedIso" is the
             // wire value, as the Worker formatted it.
             db::query!(
                 r#"INSERT INTO "Organization" (id, "parentId", path, status, "isDeleted", kind, "updatedAt",
-                     "publicId", name, slug, "rootOwnerId", settings, "deletedAt", "createdAt", "updatedIso", "defaultLocale", "defaultTimeZone", "createdAtRaw", "copiedAt")
-                   VALUES ({id}, {parent}, {path}, {status}, {deleted}, {kind}, to_timestamp({ms}::double precision / 1000),
-                     {public_id}, {name}, {slug}, {owner}, {settings}, {deleted_at}::timestamptz,
-                     {created_at}::timestamptz, {updated_at}::timestamptz, {locale}, {time_zone}, {created_raw}, now())
+                     "publicId", name, slug, "rootOwnerId", settings, "deletedAt", "createdAt", "updatedIso",
+                     "defaultLocale", "defaultTimeZone", "createdAtRaw", "copiedAt")
+                   SELECT DISTINCT ON (r.id)
+                     r.id, r.parent_id, r.path, r.status, r.is_deleted, r.kind,
+                     to_timestamp(r.updated_ms::double precision / 1000),
+                     r.public_id, r.name, r.slug, r.root_owner_id, r.settings,
+                     r.deleted_at::timestamptz, r.created_at::timestamptz, r.updated_at::timestamptz,
+                     r.default_locale, r.default_time_zone, r.created_at_raw, now()
+                   FROM ROWS FROM(jsonb_to_recordset({payload}::jsonb) AS (
+                     id bigint, parent_id bigint, path text, status text, is_deleted smallint, kind text,
+                     updated_ms bigint, public_id text, name text, slug text, root_owner_id bigint,
+                     settings text, deleted_at text, created_at text, updated_at text,
+                     default_locale text, default_time_zone text, created_at_raw text
+                   )) WITH ORDINALITY AS r(
+                     id, parent_id, path, status, is_deleted, kind,
+                     updated_ms, public_id, name, slug, root_owner_id,
+                     settings, deleted_at, created_at, updated_at,
+                     default_locale, default_time_zone, created_at_raw, ord
+                   )
+                   ORDER BY r.id, to_timestamp(r.updated_ms::double precision / 1000)::timestamptz(3) DESC, r.ord DESC
                    ON CONFLICT (id) DO UPDATE SET "parentId" = EXCLUDED."parentId", path = EXCLUDED.path,
                      status = EXCLUDED.status, "isDeleted" = EXCLUDED."isDeleted", kind = EXCLUDED.kind,
                      "updatedAt" = EXCLUDED."updatedAt", "publicId" = EXCLUDED."publicId", name = EXCLUDED.name,
@@ -94,25 +159,37 @@ impl SyncSink for PgSyncSink {
     }
 
     async fn upsert_members(&self, rows: &[MemberRow]) -> Result<(), SyncError> {
-        for r in rows {
-            let (id, org, user, role, root) = (
-                r.id,
-                r.organization_id,
-                r.user_id,
-                r.role.as_str(),
-                r.is_root_owner,
-            );
-            let (joined, deleted, created, updated) = (
-                r.joined_at.as_str(),
-                r.deleted_at.as_deref(),
-                r.created_at.as_str(),
-                r.updated_at.as_str(),
-            );
+        for chunk in rows.chunks(BATCH_SIZE) {
+            let batch: Vec<MemberBatchRow<'_>> = chunk
+                .iter()
+                .map(|r| MemberBatchRow {
+                    id: r.id,
+                    organization_id: r.organization_id,
+                    user_id: r.user_id,
+                    role: r.role.as_str(),
+                    is_root_owner: r.is_root_owner,
+                    joined_at: r.joined_at.as_str(),
+                    deleted_at: r.deleted_at.as_deref(),
+                    created_at: r.created_at.as_str(),
+                    updated_at: r.updated_at.as_str(),
+                })
+                .collect();
+            let payload = serde_json::to_string(&batch).map_err(err)?;
             db::query!(
                 r#"INSERT INTO "OrganizationMember" (id, "organizationId", "userId", role, "isRootOwner", "joinedAt",
                      "deletedAt", "createdAt", "updatedAt", "copiedAt")
-                   VALUES ({id}, {org}, {user}, {role}, {root}, {joined}::timestamptz, {deleted}::timestamptz,
-                     {created}::timestamptz, {updated}::timestamptz, now())
+                   SELECT DISTINCT ON (r.id)
+                     r.id, r.organization_id, r.user_id, r.role, r.is_root_owner,
+                     r.joined_at::timestamptz, r.deleted_at::timestamptz,
+                     r.created_at::timestamptz, r.updated_at::timestamptz, now()
+                   FROM ROWS FROM(jsonb_to_recordset({payload}::jsonb) AS (
+                     id bigint, organization_id bigint, user_id bigint, role text, is_root_owner boolean,
+                     joined_at text, deleted_at text, created_at text, updated_at text
+                   )) WITH ORDINALITY AS r(
+                     id, organization_id, user_id, role, is_root_owner,
+                     joined_at, deleted_at, created_at, updated_at, ord
+                   )
+                   ORDER BY r.id, r.updated_at::timestamptz(3) DESC, r.ord DESC
                    ON CONFLICT (id) DO UPDATE SET "organizationId" = EXCLUDED."organizationId",
                      "userId" = EXCLUDED."userId", role = EXCLUDED.role, "isRootOwner" = EXCLUDED."isRootOwner",
                      "joinedAt" = EXCLUDED."joinedAt", "deletedAt" = EXCLUDED."deletedAt",
@@ -127,10 +204,23 @@ impl SyncSink for PgSyncSink {
     }
 
     async fn upsert_users(&self, rows: &[UserRow]) -> Result<(), SyncError> {
-        for r in rows {
-            let (id, email, name) = (r.id, r.email.as_str(), r.user_name.as_str());
+        for chunk in rows.chunks(BATCH_SIZE) {
+            let batch: Vec<UserBatchRow<'_>> = chunk
+                .iter()
+                .map(|r| UserBatchRow {
+                    id: r.id,
+                    email: r.email.as_str(),
+                    user_name: r.user_name.as_str(),
+                })
+                .collect();
+            let payload = serde_json::to_string(&batch).map_err(err)?;
             db::query!(
-                r#"INSERT INTO "User" (id, email, "userName", "updatedAt", "copiedAt") VALUES ({id}, {email}, {name}, now(), now())
+                r#"INSERT INTO "User" (id, email, "userName", "updatedAt", "copiedAt")
+                   SELECT DISTINCT ON (r.id) r.id, r.email, r.user_name, now(), now()
+                   FROM ROWS FROM(jsonb_to_recordset({payload}::jsonb) AS (
+                     id bigint, email text, user_name text
+                   )) WITH ORDINALITY AS r(id, email, user_name, ord)
+                   ORDER BY r.id, r.ord DESC
                    ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, "userName" = EXCLUDED."userName",
                      "updatedAt" = now(), "copiedAt" = now()"#
             )
